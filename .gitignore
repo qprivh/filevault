@@ -1,0 +1,7 @@
+*.exe
+*.test
+request.json
+test.bat
+test_client.go
+.env
+storage/
