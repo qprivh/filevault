@@ -1,0 +1,65 @@
+syntax = "proto3";
+
+package file;
+
+option go_package = "filevault/proto/file";
+
+service FileService {
+    rpc UploadFile(UploadRequest)       returns (UploadResponse);
+    rpc GetFile(GetFileRequest)         returns (GetFileResponse);
+    rpc DeleteFile(DeleteFileRequest)   returns (DeleteFileResponse);
+    rpc ListFiles(ListFilesRequest)     returns (ListFilesResponse);
+}
+
+message UploadRequest {
+    string filename  = 1;
+    bytes  content   = 2;
+    string user_id   = 3;
+    string team_id   = 4;
+    string comment   = 5;
+}
+
+message UploadResponse {
+    string file_id    = 1;
+    int32  version    = 2;
+    string file_hash  = 3;
+}
+
+message GetFileRequest {
+    string file_id = 1;
+    string user_id = 2;
+}
+
+message GetFileResponse {
+    string file_id   = 1;
+    string filename  = 2;
+    bytes  content   = 3;
+    int32  version   = 4;
+}
+
+message DeleteFileRequest {
+    string file_id = 1;
+    string user_id = 2;
+}
+
+message DeleteFileResponse {
+    bool   success = 1;
+    string message = 2;
+}
+
+message ListFilesRequest {
+    string team_id = 1;
+    string user_id = 2;
+}
+
+message FileInfo {
+    string file_id   = 1;
+    string filename  = 2;
+    int32  version   = 3;
+    int64  size      = 4;
+    string owner_id  = 5;
+}
+
+message ListFilesResponse {
+    repeated FileInfo files = 1;
+}

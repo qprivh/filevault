@@ -1,0 +1,50 @@
+syntax = "proto3";
+
+package version;
+
+option go_package = "filevault/proto/version";
+
+service VersionService {
+    rpc GetHistory(GetHistoryRequest)   returns (GetHistoryResponse);
+    rpc RevertToVersion(RevertRequest)  returns (RevertResponse);
+    rpc CompareVersions(CompareRequest) returns (CompareResponse);
+}
+
+message GetHistoryRequest {
+    string file_id = 1;
+    string user_id = 2;
+}
+
+message VersionInfo {
+    string version_id   = 1;
+    int32  version_num  = 2;
+    string uploaded_by  = 3;
+    string comment      = 4;
+    int64  size         = 5;
+    string created_at   = 6;
+}
+
+message GetHistoryResponse {
+    repeated VersionInfo versions = 1;
+}
+
+message RevertRequest {
+    string file_id     = 1;
+    int32  version_num = 2;
+    string user_id     = 3;
+}
+
+message RevertResponse {
+    bool   success    = 1;
+    int32  new_version = 2;
+}
+
+message CompareRequest {
+    string file_id  = 1;
+    int32  version_a = 2;
+    int32  version_b = 3;
+}
+
+message CompareResponse {
+    string diff = 1;
+}
