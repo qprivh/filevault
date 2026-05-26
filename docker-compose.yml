@@ -36,6 +36,28 @@ services:
       postgres:
         condition: service_healthy
     restart: on-failure
+  file-service:
+    build:
+      context: .
+      dockerfile: file-service/Dockerfile
+    container_name: filevault-files
+    environment:
+      DB_HOST: postgres
+      DB_PORT: 5432
+      DB_USER: postgres
+      DB_PASSWORD: postgres
+      DB_NAME: filevault
+      GRPC_PORT: 50052
+      STORAGE_ROOT: /app/storage
+    ports:
+      - "50052:50052"
+    volumes:
+      - files_storage:/app/storage
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: on-failure
 
 volumes:
   postgres_data:
+  files_storage:
