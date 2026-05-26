@@ -8,23 +8,23 @@ import (
 	pb "filevault/proto/auth"
 
 	"google.golang.org/grpc"
+	"google.golang.org/grpc/reflection"
 )
 
 func main() {
-	// Подключаемся к БД
 	db := connectDB()
 	defer db.Close()
 
-	// Создаём gRPC сервер
 	grpcServer := grpc.NewServer()
 
-	// Регистрируем наш сервис
 	pb.RegisterAuthServiceServer(grpcServer, &authServer{
 		db:        db,
 		jwtSecret: getEnv("JWT_SECRET", "change-me-in-production"),
 	})
 
-	// Слушаем на порту 50051
+	// Включаем reflection — для grpcurl и отладки
+	reflection.Register(grpcServer)
+
 	port := getEnv("GRPC_PORT", "50051")
 	lis, err := net.Listen("tcp", ":"+port)
 	if err != nil {
@@ -36,5 +36,5 @@ func main() {
 		log.Fatalf("failed to serve: %v", err)
 	}
 
-	_ = os.Getenv // убирает предупреждение компилятора
+	_ = os.Getenv
 }
