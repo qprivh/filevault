@@ -1,0 +1,119 @@
+-- ============================================
+-- FileVault Database Schema
+-- ============================================
+
+CREATE EXTENSION IF NOT EXISTS "pgcrypto";
+
+-- ============================================
+-- USERS
+-- ============================================
+CREATE TABLE users (
+    id            UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    username      VARCHAR(50)  UNIQUE NOT NULL,
+    email         VARCHAR(255) UNIQUE NOT NULL,
+    password_hash VARCHAR(255) NOT NULL,
+    is_active     BOOLEAN DEFAULT true,
+    created_at    TIMESTAMP DEFAULT NOW(),
+    updated_at    TIMESTAMP DEFAULT NOW()
+);
+
+-- ============================================
+-- TEAMS
+-- ============================================
+CREATE TABLE teams (
+    id          UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    name        VARCHAR(100) NOT NULL,
+    owner_id    UUID NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
+    created_at  TIMESTAMP DEFAULT NOW()
+);
+
+-- ============================================
+-- TEAM MEMBERS
+-- ============================================
+CREATE TABLE team_members (
+    team_id    UUID NOT NULL REFERENCES teams(id) ON DELETE CASCADE,
+    user_id    UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    role       VARCHAR(20) NOT NULL CHECK (role IN ('admin', 'editor', 'viewer')),
+    joined_at  TIMESTAMP DEFAULT NOW(),
+    PRIMARY KEY (team_id, user_id)
+);
+
+-- ============================================
+-- FILES (metadata only, content stored on disk)
+-- ============================================
+CREATE TABLE files (
+    id          UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    name        VARCHAR(255) NOT NULL,
+    team_id     UUID REFERENCES teams(id) ON DELETE SET NULL,
+    owner_id    UUID NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
+    is_deleted  BOOLEAN DEFAULT false,  -- soft delete
+    created_at  TIMESTAMP DEFAULT NOW(),
+    updated_at  TIMESTAMP DEFAULT NOW()
+);
+
+-- ============================================
+-- FILE VERSIONS
+-- ============================================
+CREATE TABLE file_versions (
+    id          UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    file_id     UUID NOT NULL REFERENCES files(id) ON DELETE CASCADE,
+    version_num INTEGER NOT NULL,
+    file_path   TEXT NOT NULL,
+    file_hash   VARCHAR(64) NOT NULL,  -- SHA-256
+    size_bytes  BIGINT NOT NULL,
+    uploaded_by UUID NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
+    comment     TEXT,
+    created_at  TIMESTAMP DEFAULT NOW(),
+    UNIQUE (file_id, version_num)
+);
+
+-- ============================================
+-- PERMISSIONS (Unix-style)
+-- ============================================
+CREATE TABLE permissions (
+    id            UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    user_id       UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    resource_id   UUID NOT NULL,
+    resource_type VARCHAR(10) NOT NULL CHECK (resource_type IN ('file', 'folder')),
+    can_read      BOOLEAN DEFAULT false,
+    can_write     BOOLEAN DEFAULT false,
+    can_delete    BOOLEAN DEFAULT false,
+    can_share     BOOLEAN DEFAULT false,
+    granted_by    UUID REFERENCES users(id),
+    granted_at    TIMESTAMP DEFAULT NOW(),
+    UNIQUE (user_id, resource_id)
+);
+
+-- ============================================
+-- AUDIT LOGS (append-only, never UPDATE/DELETE)
+-- ============================================
+CREATE TABLE audit_logs (
+    id          UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    user_id     UUID REFERENCES users(id) ON DELETE SET NULL,
+    action      VARCHAR(50) NOT NULL,
+    resource_id UUID,
+    details     JSONB,
+    ip_address  INET,
+    created_at  TIMESTAMP DEFAULT NOW()
+);
+
+-- ============================================
+-- INDEXES
+-- ============================================
+
+-- file_versions: чаще всего ищем по file_id
+CREATE INDEX idx_fv_file_id     ON file_versions(file_id);
+-- дедупликация: быстро найти файл по хэшу
+CREATE INDEX idx_fv_hash        ON file_versions(file_hash);
+
+-- permissions: проверка прав при каждом запросе
+CREATE INDEX idx_perm_user_id   ON permissions(user_id);
+CREATE INDEX idx_perm_resource  ON permissions(resource_id);
+
+-- audit: фильтрация по юзеру и дате для отчётов
+CREATE INDEX idx_audit_user_id  ON audit_logs(user_id);
+CREATE INDEX idx_audit_created  ON audit_logs(created_at DESC);
+
+-- files: быстрый поиск файлов команды
+CREATE INDEX idx_files_team_id  ON files(team_id);
+CREATE INDEX idx_files_owner_id ON files(owner_id);
