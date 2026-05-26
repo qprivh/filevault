@@ -44,11 +44,11 @@ func (s *authServer) Register(ctx context.Context, req *pb.RegisterRequest) (*pb
 	var userID string
 	err = s.db.QueryRowContext(ctx,
 		`INSERT INTO users (username, email, password_hash)
-		 VALUES ($1, $2, $3) RETURNING id`,
+		VALUES ($1, $2, $3) RETURNING id`,
 		req.Username, req.Email, string(hash),
 	).Scan(&userID)
 	if err != nil {
-		return nil, status.Error(codes.Internal, "failed to create user")
+		return nil, status.Errorf(codes.Internal, "failed to create user: %v", err)
 	}
 
 	return &pb.RegisterResponse{

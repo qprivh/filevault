@@ -2,7 +2,9 @@ package integration
 
 import (
 	"context"
+	"fmt"
 	"testing"
+	"time"
 
 	pb "filevault/proto/auth"
 
@@ -25,10 +27,12 @@ func TestAuthFlow(t *testing.T) {
 	client := authClient(t)
 	ctx := context.Background()
 
-	// Register
+	email := fmt.Sprintf("integration_%d@test.com", time.Now().UnixNano())
+	username := fmt.Sprintf("user_%d", time.Now().UnixNano())
+
 	regResp, err := client.Register(ctx, &pb.RegisterRequest{
-		Username: "integrationuser",
-		Email:    "integration@test.com",
+		Username: username,
+		Email:    email,
 		Password: "testpass123",
 	})
 	if err != nil {
@@ -40,7 +44,7 @@ func TestAuthFlow(t *testing.T) {
 
 	// Login
 	loginResp, err := client.Login(ctx, &pb.LoginRequest{
-		Email:    "integration@test.com",
+		Email:    email,
 		Password: "testpass123",
 	})
 	if err != nil {

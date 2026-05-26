@@ -52,11 +52,15 @@ func (s *fileServer) UploadFile(ctx context.Context, req *pb.UploadRequest) (*pb
 
 	// Создаём запись в files если это новый файл
 	var fileID string
+	var teamID *string
+	if req.TeamId != "" {
+		teamID = &req.TeamId
+	}
 	err = s.db.QueryRowContext(ctx,
 		`INSERT INTO files (name, owner_id, team_id)
-		 VALUES ($1, $2, NULLIF($3, ''))
-		 RETURNING id`,
-		req.Filename, req.UserId, req.TeamId,
+		VALUES ($1, $2, $3)
+		RETURNING id`,
+		req.Filename, req.UserId, teamID,
 	).Scan(&fileID)
 	if err != nil {
 		return nil, status.Error(codes.Internal, "failed to create file record")
