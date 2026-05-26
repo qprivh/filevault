@@ -75,6 +75,22 @@ services:
       postgres:
         condition: service_healthy
     restart: on-failure
+  gateway:
+    build:
+      context: .
+      dockerfile: gateway/Dockerfile
+    container_name: filevault-gateway
+    environment:
+      AUTH_SERVICE: filevault-auth:50051
+      FILE_SERVICE: filevault-files:50052
+      VERSION_SERVICE: filevault-versions:50053
+      PORT: 8080
+    ports:
+      - "8080:8080"
+    depends_on:
+      - auth-service
+      - file-service
+      - version-service
 
 volumes:
   postgres_data:
