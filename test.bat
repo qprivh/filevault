@@ -1,1 +1,0 @@
-grpcurl -plaintext -d @request.json localhost:50051 auth.AuthService/Register
