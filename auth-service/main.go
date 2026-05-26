@@ -1,0 +1,40 @@
+package main
+
+import (
+	"log"
+	"net"
+	"os"
+
+	pb "filevault/proto/auth"
+
+	"google.golang.org/grpc"
+	"google.golang.org/grpc/reflection"
+)
+
+func main() {
+	db := connectDB()
+	defer db.Close()
+
+	grpcServer := grpc.NewServer()
+
+	pb.RegisterAuthServiceServer(grpcServer, &authServer{
+		db:        db,
+		jwtSecret: getEnv("JWT_SECRET", "change-me-in-production"),
+	})
+
+	// Включаем reflection — для grpcurl и отладки
+	reflection.Register(grpcServer)
+
+	port := getEnv("GRPC_PORT", "50051")
+	lis, err := net.Listen("tcp", ":"+port)
+	if err != nil {
+		log.Fatalf("failed to listen: %v", err)
+	}
+
+	log.Printf("auth-service started on port %s", port)
+	if err := grpcServer.Serve(lis); err != nil {
+		log.Fatalf("failed to serve: %v", err)
+	}
+
+	_ = os.Getenv
+}
