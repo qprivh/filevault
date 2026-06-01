@@ -155,12 +155,12 @@ func (s *fileServer) ListFiles(ctx context.Context, req *pb.ListFilesRequest) (*
 		`SELECT f.id, f.name, fv.version_num, fv.size_bytes, f.owner_id
 		 FROM files f
 		 JOIN file_versions fv ON fv.file_id = f.id
-		 WHERE f.team_id = $1 AND f.is_deleted = false
+		 WHERE f.owner_id = $1 AND f.is_deleted = false
 		 AND fv.version_num = (
 		   SELECT MAX(version_num) FROM file_versions WHERE file_id = f.id
 		 )
 		 ORDER BY f.created_at DESC`,
-		req.TeamId,
+		req.UserId,
 	)
 	if err != nil {
 		return nil, status.Error(codes.Internal, "db error")

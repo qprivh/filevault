@@ -93,7 +93,8 @@ services:
       - version-service
   nginx:
     build:
-      context: ./nginx
+      context: .
+      dockerfile: nginx/Dockerfile
     container_name: filevault-nginx
     ports:
       - "443:443"

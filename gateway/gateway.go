@@ -134,8 +134,19 @@ func (gw *Gateway) handleFiles(w http.ResponseWriter, r *http.Request, userID st
 	parts := strings.Split(path, "/")
 	fileID := parts[0]
 
+	// Список файлов
+	if path == "" && r.Method == http.MethodGet {
+		gw.handleListFiles(w, r, userID)
+		return
+	}
+
 	if len(parts) == 2 && parts[1] == "history" {
 		gw.handleGetHistory(w, r, fileID, userID)
+		return
+	}
+
+	if len(parts) == 2 && parts[1] == "revert" && r.Method == http.MethodPost {
+		gw.handleRevert(w, r, fileID, userID)
 		return
 	}
 
@@ -147,6 +158,17 @@ func (gw *Gateway) handleFiles(w http.ResponseWriter, r *http.Request, userID st
 	default:
 		writeError(w, http.StatusMethodNotAllowed, "method not allowed")
 	}
+}
+
+func (gw *Gateway) handleListFiles(w http.ResponseWriter, r *http.Request, userID string) {
+	resp, err := gw.fileClient.ListFiles(context.Background(), &filepb.ListFilesRequest{
+		UserId: userID,
+	})
+	if err != nil {
+		handleGRPCError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, resp)
 }
 
 func (gw *Gateway) handleGetFile(w http.ResponseWriter, r *http.Request, fileID, userID string) {
@@ -235,4 +257,21 @@ func handleGRPCError(w http.ResponseWriter, err error) {
 	default:
 		writeError(w, http.StatusInternalServerError, st.Message())
 	}
+}
+
+func (gw *Gateway) handleRevert(w http.ResponseWriter, r *http.Request, fileID, userID string) {
+	var req struct {
+		VersionNum int32 `json:"version_num"`
+	}
+	json.NewDecoder(r.Body).Decode(&req)
+	resp, err := gw.versionClient.RevertToVersion(context.Background(), &versionpb.RevertRequest{
+		FileId:     fileID,
+		VersionNum: req.VersionNum,
+		UserId:     userID,
+	})
+	if err != nil {
+		handleGRPCError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, resp)
 }
