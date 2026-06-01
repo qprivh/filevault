@@ -87,61 +87,68 @@ test.describe('Navigation', () => {
 });
 
 test.describe('File Operations Extended', () => {
+test('upload multiple files sequentially', async ({ page }) => {
+  await login(page);
 
-  test('upload multiple files sequentially', async ({ page }) => {
-    await login(page);
-
-    for (let i = 1; i <= 3; i++) {
-      await page.click('text=Upload');
-      await page.locator('#file-input').setInputFiles({
-        name: `multi_${Date.now()}_${i}.txt`,
-        mimeType: 'text/plain',
-        buffer: Buffer.from(`content ${i}`),
-      });
-      await page.click('button:has-text("Upload →")');
-      await expect(page.locator('.toast')).toContainText('uploaded successfully', { timeout: 5000 });
-      await page.waitForTimeout(500);
-    }
-  });
-
-  test('upload same file creates new version', async ({ page }) => {
-    await login(page);
-    const filename = `versioned_${Date.now()}.txt`;
-
-    // v1
+  for (let i = 1; i <= 3; i++) {
     await page.click('text=Upload');
     await page.locator('#file-input').setInputFiles({
-      name: filename,
+      name: `multi_${Date.now()}_${i}.txt`,
       mimeType: 'text/plain',
-      buffer: Buffer.from('version 1'),
+      buffer: Buffer.from(`content ${i}`),
     });
-    await page.click('button:has-text("Upload →")');
-    await expect(page.locator('.toast')).toContainText('uploaded', { timeout: 5000 });
-    await page.waitForTimeout(800);
+    await page.locator('#upload-submit-btn').click();
+    await expect(page.locator('#history-modal')).toHaveClass(/open/, { timeout: 8000 });
+    await page.click('.modal-close');
+    await page.waitForTimeout(300);
+  }
+});
 
-    // v2
-    await page.click('text=Upload');
-    await page.locator('#file-input').setInputFiles({
-      name: filename,
-      mimeType: 'text/plain',
-      buffer: Buffer.from('version 2'),
-    });
-    await page.click('button:has-text("Upload →")');
-    await expect(page.locator('.toast')).toContainText('uploaded', { timeout: 5000 });
-  });
+test('upload same file creates new version', async ({ page }) => {
+  await login(page);
+  const filename = `versioned_${Date.now()}.txt`;
 
-  test('upload with comment', async ({ page }) => {
-    await login(page);
-    await page.click('text=Upload');
-    await page.locator('#file-input').setInputFiles({
-      name: `commented_${Date.now()}.txt`,
-      mimeType: 'text/plain',
-      buffer: Buffer.from('test content'),
-    });
-    await page.fill('#upload-comment', 'this is a test comment for upload');
-    await page.click('button:has-text("Upload →")');
-    await expect(page.locator('.toast')).toContainText('uploaded successfully', { timeout: 5000 });
+  // v1
+  await page.click('text=Upload');
+  await page.locator('#file-input').setInputFiles({
+    name: filename,
+    mimeType: 'text/plain',
+    buffer: Buffer.from('version 1'),
   });
+  await page.locator('#upload-submit-btn').click();
+  await expect(page.locator('#history-modal')).toHaveClass(/open/, { timeout: 8000 });
+  await page.click('.modal-close');
+  await page.waitForTimeout(500);
+
+  // v2 — тот же файл с другим контентом
+  await page.click('text=Upload');
+  await page.locator('#file-input').setInputFiles({
+    name: filename,
+    mimeType: 'text/plain',
+    buffer: Buffer.from('version 2 - different content'),
+  });
+  await page.locator('#upload-submit-btn').click();
+  await expect(page.locator('#history-modal')).toHaveClass(/open/, { timeout: 8000 });
+  // Должна быть метка UPDATED
+  await expect(page.locator('#history-list')).toContainText('UPDATED');
+});
+
+test('upload with comment', async ({ page }) => {
+  await login(page);
+  await page.click('text=Upload');
+  // Уникальное содержимое чтобы всегда был NEW
+  const unique = `commented_${Date.now()}_${Math.random()}`;
+  await page.locator('#file-input').setInputFiles({
+    name: `commented_${Date.now()}.txt`,
+    mimeType: 'text/plain',
+    buffer: Buffer.from(unique),
+  });
+  await page.fill('#upload-comment', 'this is a test comment for upload');
+  await page.locator('#upload-submit-btn').click();
+  await expect(page.locator('#history-modal')).toHaveClass(/open/, { timeout: 8000 });
+  await expect(page.locator('#history-list')).toContainText(/NEW|UPDATED/);
+});
+  
 
   test('file card shows version badge', async ({ page }) => {
     await login(page);
@@ -167,15 +174,14 @@ test.describe('History Modal', () => {
     await expect(page.locator('#history-modal')).not.toHaveClass(/open/);
   });
 
-  test('history modal shows version info', async ({ page }) => {
+    test('history modal shows version info', async ({ page }) => {
     await login(page);
     await page.locator('button:has-text("History")').first().click();
     await expect(page.locator('.modal-title')).toBeVisible();
-    // Должна быть хотя бы одна версия или сообщение "no versions"
     const hasVersions = await page.locator('.version-item').count();
-    const hasEmpty = await page.locator('text=No versions').count();
+    const hasEmpty = await page.locator('text=/No versions/i').count();
     expect(hasVersions + hasEmpty).toBeGreaterThan(0);
-  });
+    });
 
 });
 
@@ -193,18 +199,118 @@ test.describe('UI Polish', () => {
     await expect(page.locator('#user-email-display')).toContainText('@');
   });
 
-  test('toast disappears after few seconds', async ({ page }) => {
+    test('upload report modal appears after upload', async ({ page }) => {
     await login(page);
     await page.click('text=Upload');
     await page.locator('#file-input').setInputFiles({
-      name: `toast_${Date.now()}.txt`,
-      mimeType: 'text/plain',
-      buffer: Buffer.from('test'),
+        name: `modal_test_${Date.now()}.txt`,
+        mimeType: 'text/plain',
+        buffer: Buffer.from('test'),
     });
-    await page.click('button:has-text("Upload →")');
-    await expect(page.locator('.toast')).toHaveClass(/show/);
-    await page.waitForTimeout(4000);
-    await expect(page.locator('.toast')).not.toHaveClass(/show/);
+    await page.locator('#upload-submit-btn').click();
+    await expect(page.locator('#history-modal')).toHaveClass(/open/, { timeout: 8000 });
+    await expect(page.locator('.modal-title')).toContainText('Upload Report');
+    });
+
+});
+
+test.describe('Upload Logic — 4 Cases', () => {
+
+  test('Case 1: same name + same content = DUPLICATE', async ({ page }) => {
+    await login(page);
+    const filename = `case1_${Date.now()}.txt`;
+    const content = 'identical content';
+
+    // Первая загрузка
+    await page.click('text=Upload');
+    await page.locator('#file-input').setInputFiles({
+      name: filename, mimeType: 'text/plain', buffer: Buffer.from(content),
+    });
+    await page.locator('#upload-submit-btn').click();
+    await expect(page.locator('#history-modal')).toHaveClass(/open/);
+    await page.click('.modal-close');
+    await page.waitForTimeout(500);
+
+    // Вторая загрузка того же файла
+    await page.click('text=Upload');
+    await page.locator('#file-input').setInputFiles({
+      name: filename, mimeType: 'text/plain', buffer: Buffer.from(content),
+    });
+    await page.locator('#upload-submit-btn').click();
+    await expect(page.locator('#history-modal')).toHaveClass(/open/);
+    await expect(page.locator('#history-list')).toContainText('DUPLICATE');
+  });
+
+  test('Case 2: same name + different content = UPDATED (new version)', async ({ page }) => {
+    await login(page);
+    const filename = `case2_${Date.now()}.txt`;
+
+    await page.click('text=Upload');
+    await page.locator('#file-input').setInputFiles({
+      name: filename, mimeType: 'text/plain', buffer: Buffer.from('original'),
+    });
+    await page.locator('#upload-submit-btn').click();
+    await page.click('.modal-close');
+    await page.waitForTimeout(500);
+
+    await page.click('text=Upload');
+    await page.locator('#file-input').setInputFiles({
+      name: filename, mimeType: 'text/plain', buffer: Buffer.from('modified'),
+    });
+    await page.locator('#upload-submit-btn').click();
+    await expect(page.locator('#history-list')).toContainText('UPDATED');
+  });
+
+  test('Case 3: different name + same content = DEDUPLICATED', async ({ page }) => {
+    await login(page);
+    const sharedContent = `shared_content_${Date.now()}`;
+
+    await page.click('text=Upload');
+    await page.locator('#file-input').setInputFiles({
+      name: `original_${Date.now()}.txt`, mimeType: 'text/plain',
+      buffer: Buffer.from(sharedContent),
+    });
+    await page.locator('#upload-submit-btn').click();
+    await page.click('.modal-close');
+    await page.waitForTimeout(500);
+
+    await page.click('text=Upload');
+    await page.locator('#file-input').setInputFiles({
+      name: `copy_${Date.now()}.txt`, mimeType: 'text/plain',
+      buffer: Buffer.from(sharedContent),
+    });
+    await page.locator('#upload-submit-btn').click();
+    await expect(page.locator('#history-list')).toContainText('DEDUPLICATED');
+  });
+
+  test('Case 4: different name + different content = NEW', async ({ page }) => {
+    await login(page);
+    await page.click('text=Upload');
+    await page.locator('#file-input').setInputFiles({
+      name: `unique_${Date.now()}.txt`, mimeType: 'text/plain',
+      buffer: Buffer.from(`unique_content_${Date.now()}`),
+    });
+    await page.locator('#upload-submit-btn').click();
+    await expect(page.locator('#history-list')).toContainText('NEW');
+  });
+
+  test('multi-file upload shows multiple results', async ({ page }) => {
+    await login(page);
+    await page.click('text=Upload');
+
+    // Несколько файлов разом
+    await page.locator('#file-input').setInputFiles([
+      { name: `multi_a_${Date.now()}.txt`, mimeType: 'text/plain', buffer: Buffer.from('A') },
+      { name: `multi_b_${Date.now()}.txt`, mimeType: 'text/plain', buffer: Buffer.from('B') },
+      { name: `multi_c_${Date.now()}.txt`, mimeType: 'text/plain', buffer: Buffer.from('C') },
+    ]);
+
+    await expect(page.locator('#selected-files-list')).toBeVisible();
+    await page.locator('#upload-submit-btn').click();
+    await expect(page.locator('#history-modal')).toHaveClass(/open/, { timeout: 10000 });
+    // Должно быть 3 файла в отчёте
+    const items = await page.locator('#history-list > div').count();
+    expect(items).toBeGreaterThanOrEqual(3);
   });
 
 });

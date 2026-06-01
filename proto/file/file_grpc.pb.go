@@ -2,7 +2,7 @@
 // versions:
 // - protoc-gen-go-grpc v1.6.2
 // - protoc             v7.34.1
-// source: proto/file.proto
+// source: proto/file/file.proto
 
 package file
 
@@ -231,5 +231,5 @@ var FileService_ServiceDesc = grpc.ServiceDesc{
 		},
 	},
 	Streams:  []grpc.StreamDesc{},
-	Metadata: "proto/file.proto",
+	Metadata: "proto/file/file.proto",
 }

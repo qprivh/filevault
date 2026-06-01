@@ -97,7 +97,15 @@ func (gw *Gateway) handleUpload(w http.ResponseWriter, r *http.Request, userID s
 		writeError(w, http.StatusMethodNotAllowed, "method not allowed")
 		return
 	}
-	r.ParseMultipartForm(32 << 20)
+
+	// Лимит размера запроса 100MB
+	r.Body = http.MaxBytesReader(w, r.Body, 100<<20)
+
+	if err := r.ParseMultipartForm(100 << 20); err != nil {
+		writeError(w, http.StatusRequestEntityTooLarge, "file too large or invalid multipart form")
+		return
+	}
+
 	file, header, err := r.FormFile("file")
 	if err != nil {
 		writeError(w, http.StatusBadRequest, "missing file")
@@ -121,10 +129,14 @@ func (gw *Gateway) handleUpload(w http.ResponseWriter, r *http.Request, userID s
 		handleGRPCError(w, err)
 		return
 	}
+
 	writeJSON(w, http.StatusCreated, map[string]interface{}{
-		"file_id":   resp.FileId,
-		"version":   resp.Version,
-		"file_hash": resp.FileHash,
+		"file_id":      resp.FileId,
+		"version":      resp.Version,
+		"file_hash":    resp.FileHash,
+		"status":       resp.Status,
+		"message":      resp.Message,
+		"duplicate_of": resp.DuplicateOf,
 	})
 }
 

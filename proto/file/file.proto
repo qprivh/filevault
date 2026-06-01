@@ -20,9 +20,12 @@ message UploadRequest {
 }
 
 message UploadResponse {
-    string file_id    = 1;
-    int32  version    = 2;
-    string file_hash  = 3;
+    string file_id     = 1;
+    int32  version     = 2;
+    string file_hash   = 3;
+    string status      = 4;  // "created", "new_version", "duplicate", "content_exists"
+    string message     = 5;  // человекочитаемое сообщение
+    string duplicate_of = 6; // имя существующего файла с тем же содержимым
 }
 
 message GetFileRequest {
