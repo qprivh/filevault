@@ -5,3 +5,9 @@ test.bat
 test_client.go
 .env
 storage/
+
+# Node.js
+node_modules/
+tests/e2e/test-results/
+tests/e2e/playwright-report/
+tests/e2e/.last-run.json
