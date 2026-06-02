@@ -3,107 +3,258 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	"io"
+	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 )
 
-func TestRegisterEndpoint(t *testing.T) {
-	gw := &Gateway{
+func newGateway() *Gateway {
+	return &Gateway{
 		authClient:    &mockAuthClient{},
 		fileClient:    &mockFileClient{},
 		versionClient: &mockVersionClient{},
 	}
-	router := gw.setupRoutes()
+}
 
-	body := map[string]string{
-		"username": "testuser",
-		"email":    "test@example.com",
-		"password": "password123",
-	}
-	b, _ := json.Marshal(body)
+// ── REGISTER ──
 
-	req := httptest.NewRequest("POST", "/api/auth/register", bytes.NewBuffer(b))
+func TestRegister_Success(t *testing.T) {
+	gw := newGateway()
+	body, _ := json.Marshal(map[string]string{
+		"username": "testuser", "email": "test@example.com", "password": "password123",
+	})
+	req := httptest.NewRequest("POST", "/api/auth/register", bytes.NewBuffer(body))
 	req.Header.Set("Content-Type", "application/json")
 	w := httptest.NewRecorder()
-
-	router.ServeHTTP(w, req)
+	gw.setupRoutes().ServeHTTP(w, req)
 
 	if w.Code != http.StatusCreated {
 		t.Errorf("expected 201, got %d", w.Code)
 	}
-
 	var resp map[string]interface{}
 	json.NewDecoder(w.Body).Decode(&resp)
 	if resp["user_id"] == "" {
-		t.Error("expected user_id in response")
+		t.Error("expected user_id")
 	}
 }
 
-func TestLoginEndpoint(t *testing.T) {
-	gw := &Gateway{
-		authClient:    &mockAuthClient{},
-		fileClient:    &mockFileClient{},
-		versionClient: &mockVersionClient{},
-	}
-	router := gw.setupRoutes()
-
-	body := map[string]string{
-		"email":    "test@example.com",
-		"password": "password123",
-	}
-	b, _ := json.Marshal(body)
-
-	req := httptest.NewRequest("POST", "/api/auth/login", bytes.NewBuffer(b))
+func TestRegister_InvalidJSON(t *testing.T) {
+	gw := newGateway()
+	req := httptest.NewRequest("POST", "/api/auth/register", strings.NewReader("not-json"))
 	req.Header.Set("Content-Type", "application/json")
 	w := httptest.NewRecorder()
+	gw.setupRoutes().ServeHTTP(w, req)
 
-	router.ServeHTTP(w, req)
+	if w.Code != http.StatusBadRequest {
+		t.Errorf("expected 400, got %d", w.Code)
+	}
+}
+
+func TestRegister_MethodNotAllowed(t *testing.T) {
+	gw := newGateway()
+	req := httptest.NewRequest("GET", "/api/auth/register", nil)
+	w := httptest.NewRecorder()
+	gw.setupRoutes().ServeHTTP(w, req)
+
+	if w.Code != http.StatusMethodNotAllowed {
+		t.Errorf("expected 405, got %d", w.Code)
+	}
+}
+
+// ── LOGIN ──
+
+func TestLogin_Success(t *testing.T) {
+	gw := newGateway()
+	body, _ := json.Marshal(map[string]string{
+		"email": "test@example.com", "password": "password123",
+	})
+	req := httptest.NewRequest("POST", "/api/auth/login", bytes.NewBuffer(body))
+	req.Header.Set("Content-Type", "application/json")
+	w := httptest.NewRecorder()
+	gw.setupRoutes().ServeHTTP(w, req)
 
 	if w.Code != http.StatusOK {
 		t.Errorf("expected 200, got %d", w.Code)
 	}
-
 	var resp map[string]interface{}
 	json.NewDecoder(w.Body).Decode(&resp)
 	if resp["access_token"] == "" {
-		t.Error("expected access_token in response")
+		t.Error("expected access_token")
 	}
 }
 
-func TestUploadEndpoint_Unauthorized(t *testing.T) {
-	gw := &Gateway{
-		authClient:    &mockAuthClient{},
-		fileClient:    &mockFileClient{},
-		versionClient: &mockVersionClient{},
-	}
-	router := gw.setupRoutes()
-
-	req := httptest.NewRequest("POST", "/api/files/upload", nil)
+func TestLogin_InvalidJSON(t *testing.T) {
+	gw := newGateway()
+	req := httptest.NewRequest("POST", "/api/auth/login", strings.NewReader("{broken"))
 	w := httptest.NewRecorder()
+	gw.setupRoutes().ServeHTTP(w, req)
 
-	router.ServeHTTP(w, req)
+	if w.Code != http.StatusBadRequest {
+		t.Errorf("expected 400, got %d", w.Code)
+	}
+}
+
+// ── AUTH MIDDLEWARE ──
+
+func TestAuthMiddleware_NoToken(t *testing.T) {
+	gw := newGateway()
+	req := httptest.NewRequest("GET", "/api/files/some-id", nil)
+	w := httptest.NewRecorder()
+	gw.setupRoutes().ServeHTTP(w, req)
 
 	if w.Code != http.StatusUnauthorized {
 		t.Errorf("expected 401, got %d", w.Code)
 	}
 }
 
-func TestGetFileEndpoint_NotFound(t *testing.T) {
+func TestAuthMiddleware_InvalidToken(t *testing.T) {
+	gw := &Gateway{
+		authClient:    &mockAuthClient{invalid: true},
+		fileClient:    &mockFileClient{},
+		versionClient: &mockVersionClient{},
+	}
+	req := httptest.NewRequest("GET", "/api/files/some-id", nil)
+	req.Header.Set("Authorization", "Bearer bad-token")
+	w := httptest.NewRecorder()
+	gw.setupRoutes().ServeHTTP(w, req)
+
+	if w.Code != http.StatusUnauthorized {
+		t.Errorf("expected 401, got %d", w.Code)
+	}
+}
+
+// ── FILES ──
+
+func TestUpload_Unauthorized(t *testing.T) {
+	gw := newGateway()
+	req := httptest.NewRequest("POST", "/api/files/upload", nil)
+	w := httptest.NewRecorder()
+	gw.setupRoutes().ServeHTTP(w, req)
+
+	if w.Code != http.StatusUnauthorized {
+		t.Errorf("expected 401, got %d", w.Code)
+	}
+}
+
+func TestUpload_Success(t *testing.T) {
+	gw := newGateway()
+
+	body := &bytes.Buffer{}
+	writer := multipart.NewWriter(body)
+	part, _ := writer.CreateFormFile("file", "test.txt")
+	io.Copy(part, strings.NewReader("file content"))
+	writer.WriteField("comment", "test upload")
+	writer.Close()
+
+	req := httptest.NewRequest("POST", "/api/files/upload", body)
+	req.Header.Set("Authorization", "Bearer valid-token")
+	req.Header.Set("Content-Type", writer.FormDataContentType())
+	w := httptest.NewRecorder()
+	gw.setupRoutes().ServeHTTP(w, req)
+
+	if w.Code != http.StatusCreated {
+		t.Errorf("expected 201, got %d", w.Code)
+	}
+}
+
+func TestUpload_MissingFile(t *testing.T) {
+	gw := newGateway()
+
+	body := &bytes.Buffer{}
+	writer := multipart.NewWriter(body)
+	writer.WriteField("comment", "no file")
+	writer.Close()
+
+	req := httptest.NewRequest("POST", "/api/files/upload", body)
+	req.Header.Set("Authorization", "Bearer valid-token")
+	req.Header.Set("Content-Type", writer.FormDataContentType())
+	w := httptest.NewRecorder()
+	gw.setupRoutes().ServeHTTP(w, req)
+
+	if w.Code != http.StatusBadRequest {
+		t.Errorf("expected 400, got %d", w.Code)
+	}
+}
+
+func TestGetFile_Success(t *testing.T) {
+	gw := newGateway()
+	req := httptest.NewRequest("GET", "/api/files/file-id", nil)
+	req.Header.Set("Authorization", "Bearer valid-token")
+	w := httptest.NewRecorder()
+	gw.setupRoutes().ServeHTTP(w, req)
+
+	if w.Code != http.StatusOK {
+		t.Errorf("expected 200, got %d", w.Code)
+	}
+}
+
+func TestGetFile_NotFound(t *testing.T) {
 	gw := &Gateway{
 		authClient:    &mockAuthClient{},
 		fileClient:    &mockFileClient{notFound: true},
 		versionClient: &mockVersionClient{},
 	}
-	router := gw.setupRoutes()
-
-	req := httptest.NewRequest("GET", "/api/files/nonexistent-id", nil)
+	req := httptest.NewRequest("GET", "/api/files/nonexistent", nil)
 	req.Header.Set("Authorization", "Bearer valid-token")
 	w := httptest.NewRecorder()
-
-	router.ServeHTTP(w, req)
+	gw.setupRoutes().ServeHTTP(w, req)
 
 	if w.Code != http.StatusNotFound {
 		t.Errorf("expected 404, got %d", w.Code)
+	}
+}
+
+func TestDeleteFile_Success(t *testing.T) {
+	gw := newGateway()
+	req := httptest.NewRequest("DELETE", "/api/files/file-id", nil)
+	req.Header.Set("Authorization", "Bearer valid-token")
+	w := httptest.NewRecorder()
+	gw.setupRoutes().ServeHTTP(w, req)
+
+	if w.Code != http.StatusOK {
+		t.Errorf("expected 200, got %d", w.Code)
+	}
+}
+
+func TestListFiles_Success(t *testing.T) {
+	gw := newGateway()
+	req := httptest.NewRequest("GET", "/api/files/", nil)
+	req.Header.Set("Authorization", "Bearer valid-token")
+	w := httptest.NewRecorder()
+	gw.setupRoutes().ServeHTTP(w, req)
+
+	if w.Code != http.StatusOK {
+		t.Errorf("expected 200, got %d", w.Code)
+	}
+}
+
+// ── HISTORY & REVERT ──
+
+func TestGetHistory_Success(t *testing.T) {
+	gw := newGateway()
+	req := httptest.NewRequest("GET", "/api/files/file-id/history", nil)
+	req.Header.Set("Authorization", "Bearer valid-token")
+	w := httptest.NewRecorder()
+	gw.setupRoutes().ServeHTTP(w, req)
+
+	if w.Code != http.StatusOK {
+		t.Errorf("expected 200, got %d", w.Code)
+	}
+}
+
+func TestRevert_Success(t *testing.T) {
+	gw := newGateway()
+	body, _ := json.Marshal(map[string]int{"version_num": 1})
+	req := httptest.NewRequest("POST", "/api/files/file-id/revert", bytes.NewBuffer(body))
+	req.Header.Set("Authorization", "Bearer valid-token")
+	req.Header.Set("Content-Type", "application/json")
+	w := httptest.NewRecorder()
+	gw.setupRoutes().ServeHTTP(w, req)
+
+	if w.Code != http.StatusOK {
+		t.Errorf("expected 200, got %d", w.Code)
 	}
 }

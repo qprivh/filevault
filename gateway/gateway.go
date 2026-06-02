@@ -97,7 +97,15 @@ func (gw *Gateway) handleUpload(w http.ResponseWriter, r *http.Request, userID s
 		writeError(w, http.StatusMethodNotAllowed, "method not allowed")
 		return
 	}
-	r.ParseMultipartForm(32 << 20)
+
+	// Лимит размера запроса 100MB
+	r.Body = http.MaxBytesReader(w, r.Body, 100<<20)
+
+	if err := r.ParseMultipartForm(100 << 20); err != nil {
+		writeError(w, http.StatusRequestEntityTooLarge, "file too large or invalid multipart form")
+		return
+	}
+
 	file, header, err := r.FormFile("file")
 	if err != nil {
 		writeError(w, http.StatusBadRequest, "missing file")
@@ -121,10 +129,14 @@ func (gw *Gateway) handleUpload(w http.ResponseWriter, r *http.Request, userID s
 		handleGRPCError(w, err)
 		return
 	}
+
 	writeJSON(w, http.StatusCreated, map[string]interface{}{
-		"file_id":   resp.FileId,
-		"version":   resp.Version,
-		"file_hash": resp.FileHash,
+		"file_id":      resp.FileId,
+		"version":      resp.Version,
+		"file_hash":    resp.FileHash,
+		"status":       resp.Status,
+		"message":      resp.Message,
+		"duplicate_of": resp.DuplicateOf,
 	})
 }
 
@@ -134,8 +146,19 @@ func (gw *Gateway) handleFiles(w http.ResponseWriter, r *http.Request, userID st
 	parts := strings.Split(path, "/")
 	fileID := parts[0]
 
+	// Список файлов
+	if path == "" && r.Method == http.MethodGet {
+		gw.handleListFiles(w, r, userID)
+		return
+	}
+
 	if len(parts) == 2 && parts[1] == "history" {
 		gw.handleGetHistory(w, r, fileID, userID)
+		return
+	}
+
+	if len(parts) == 2 && parts[1] == "revert" && r.Method == http.MethodPost {
+		gw.handleRevert(w, r, fileID, userID)
 		return
 	}
 
@@ -147,6 +170,17 @@ func (gw *Gateway) handleFiles(w http.ResponseWriter, r *http.Request, userID st
 	default:
 		writeError(w, http.StatusMethodNotAllowed, "method not allowed")
 	}
+}
+
+func (gw *Gateway) handleListFiles(w http.ResponseWriter, r *http.Request, userID string) {
+	resp, err := gw.fileClient.ListFiles(context.Background(), &filepb.ListFilesRequest{
+		UserId: userID,
+	})
+	if err != nil {
+		handleGRPCError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, resp)
 }
 
 func (gw *Gateway) handleGetFile(w http.ResponseWriter, r *http.Request, fileID, userID string) {
@@ -235,4 +269,21 @@ func handleGRPCError(w http.ResponseWriter, err error) {
 	default:
 		writeError(w, http.StatusInternalServerError, st.Message())
 	}
+}
+
+func (gw *Gateway) handleRevert(w http.ResponseWriter, r *http.Request, fileID, userID string) {
+	var req struct {
+		VersionNum int32 `json:"version_num"`
+	}
+	json.NewDecoder(r.Body).Decode(&req)
+	resp, err := gw.versionClient.RevertToVersion(context.Background(), &versionpb.RevertRequest{
+		FileId:     fileID,
+		VersionNum: req.VersionNum,
+		UserId:     userID,
+	})
+	if err != nil {
+		handleGRPCError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, resp)
 }

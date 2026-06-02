@@ -91,6 +91,16 @@ services:
       - auth-service
       - file-service
       - version-service
+  nginx:
+    build:
+      context: .
+      dockerfile: nginx/Dockerfile
+    container_name: filevault-nginx
+    ports:
+      - "443:443"
+      - "80:80"
+    depends_on:
+      - gateway
 
 volumes:
   postgres_data:

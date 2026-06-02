@@ -23,73 +23,151 @@ type fileServer struct {
 }
 
 // UploadFile — загрузка файла с дедупликацией по SHA-256
+// UploadFile — загрузка файла с полной логикой 4 случаев
 func (s *fileServer) UploadFile(ctx context.Context, req *pb.UploadRequest) (*pb.UploadResponse, error) {
 
-	// Считаем хэш файла
+	// 1. Считаем хэш файла
 	hash := sha256.Sum256(req.Content)
 	fileHash := hex.EncodeToString(hash[:])
 
-	// Проверяем дедупликацию — есть ли уже файл с таким хэшем?
-	var existingPath string
-	err := s.db.QueryRowContext(ctx,
-		"SELECT file_path FROM file_versions WHERE file_hash = $1 LIMIT 1",
+	// 2. Проверяем дедупликацию — есть ли уже файл с таким хэшем
+	var existingPath, existingHash string
+	hashErr := s.db.QueryRowContext(ctx,
+		"SELECT file_path, file_hash FROM file_versions WHERE file_hash = $1 LIMIT 1",
 		fileHash,
-	).Scan(&existingPath)
+	).Scan(&existingPath, &existingHash)
+	hashExists := hashErr == nil
 
-	var filePath string
-	if err == sql.ErrNoRows {
-		// Файла нет — сохраняем на диск
-		filePath, err = s.saveFile(req.Content, fileHash, req.Filename)
+	// 3. Ищем файл с таким именем у пользователя
+	var fileID string
+	nameErr := s.db.QueryRowContext(ctx,
+		`SELECT id FROM files
+		 WHERE name = $1 AND owner_id = $2 AND is_deleted = false
+		 LIMIT 1`,
+		req.Filename, req.UserId,
+	).Scan(&fileID)
+	nameExists := nameErr == nil
+
+	// 4. Если файл с таким именем есть — проверяем его последнюю версию
+	if nameExists {
+		var lastVersion int32
+		var lastHash string
+		err := s.db.QueryRowContext(ctx,
+			`SELECT version_num, file_hash FROM file_versions
+			 WHERE file_id = $1
+			 ORDER BY version_num DESC LIMIT 1`,
+			fileID,
+		).Scan(&lastVersion, &lastHash)
+		if err != nil {
+			return nil, status.Error(codes.Internal, "db error checking last version")
+		}
+
+		// CASE 1: same name + same hash → duplicate
+		if lastHash == fileHash {
+			return &pb.UploadResponse{
+				FileId:   fileID,
+				Version:  lastVersion,
+				FileHash: fileHash,
+				Status:   "duplicate",
+				Message:  "file already exists with identical content",
+			}, nil
+		}
+
+		// CASE 2: same name + different hash → new version
+		filePath, err := s.resolveFilePath(req.Content, fileHash, req.Filename, existingPath, hashExists)
 		if err != nil {
 			return nil, status.Error(codes.Internal, "failed to save file")
 		}
-	} else if err != nil {
-		return nil, status.Error(codes.Internal, "db error")
-	} else {
-		// Дедупликация — используем существующий путь
-		filePath = existingPath
+
+		newVersion := lastVersion + 1
+		_, err = s.db.QueryContext(ctx,
+			`INSERT INTO file_versions (file_id, version_num, file_path, file_hash, size_bytes, uploaded_by, comment)
+			 VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id`,
+			fileID, newVersion, filePath, fileHash, int64(len(req.Content)),
+			req.UserId, req.Comment,
+		)
+		if err != nil {
+			return nil, status.Error(codes.Internal, "failed to create version")
+		}
+
+		return &pb.UploadResponse{
+			FileId:   fileID,
+			Version:  newVersion,
+			FileHash: fileHash,
+			Status:   "new_version",
+			Message:  fmt.Sprintf("uploaded as version %d", newVersion),
+		}, nil
 	}
 
-	// Создаём запись в files если это новый файл
-	var fileID string
+	// 5. Файла с таким именем нет — создаём новый
+	filePath, err := s.resolveFilePath(req.Content, fileHash, req.Filename, existingPath, hashExists)
+	if err != nil {
+		return nil, status.Error(codes.Internal, "failed to save file")
+	}
+
+	// Получаем имя оригинального файла если содержимое уже существует
+	duplicateOf := ""
+	if hashExists {
+		s.db.QueryRowContext(ctx,
+			`SELECT f.name FROM files f
+			 JOIN file_versions fv ON fv.file_id = f.id
+			 WHERE fv.file_hash = $1 AND f.is_deleted = false
+			 LIMIT 1`,
+			fileHash,
+		).Scan(&duplicateOf)
+	}
+
 	var teamID *string
 	if req.TeamId != "" {
 		teamID = &req.TeamId
 	}
 	err = s.db.QueryRowContext(ctx,
 		`INSERT INTO files (name, owner_id, team_id)
-		VALUES ($1, $2, $3)
-		RETURNING id`,
+		 VALUES ($1, $2, $3) RETURNING id`,
 		req.Filename, req.UserId, teamID,
 	).Scan(&fileID)
 	if err != nil {
 		return nil, status.Error(codes.Internal, "failed to create file record")
 	}
 
-	// Определяем номер версии
-	var maxVersion int
-	s.db.QueryRowContext(ctx,
-		"SELECT COALESCE(MAX(version_num), 0) FROM file_versions WHERE file_id = $1",
-		fileID,
-	).Scan(&maxVersion)
-	newVersion := maxVersion + 1
-
-	// Сохраняем версию
-	err = s.db.QueryRowContext(ctx,
+	_, err = s.db.QueryContext(ctx,
 		`INSERT INTO file_versions (file_id, version_num, file_path, file_hash, size_bytes, uploaded_by, comment)
 		 VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id`,
-		fileID, newVersion, filePath, fileHash, int64(len(req.Content)),
+		fileID, 1, filePath, fileHash, int64(len(req.Content)),
 		req.UserId, req.Comment,
-	).Scan(new(string))
+	)
 	if err != nil {
 		return nil, status.Error(codes.Internal, "failed to create version")
 	}
 
+	// CASE 3: different name + same hash → content_exists
+	if hashExists {
+		return &pb.UploadResponse{
+			FileId:      fileID,
+			Version:     1,
+			FileHash:    fileHash,
+			Status:      "content_exists",
+			Message:     "content identical to existing file",
+			DuplicateOf: duplicateOf,
+		}, nil
+	}
+
+	// CASE 4: different name + different hash → created
 	return &pb.UploadResponse{
 		FileId:   fileID,
-		Version:  int32(newVersion),
+		Version:  1,
 		FileHash: fileHash,
+		Status:   "created",
+		Message:  "new file uploaded",
 	}, nil
+}
+
+// resolveFilePath — определяет путь для файла с учётом дедупликации
+func (s *fileServer) resolveFilePath(content []byte, hash, filename, existingPath string, hashExists bool) (string, error) {
+	if hashExists {
+		return existingPath, nil
+	}
+	return s.saveFile(content, hash, filename)
 }
 
 // GetFile — получение файла по ID
@@ -155,12 +233,12 @@ func (s *fileServer) ListFiles(ctx context.Context, req *pb.ListFilesRequest) (*
 		`SELECT f.id, f.name, fv.version_num, fv.size_bytes, f.owner_id
 		 FROM files f
 		 JOIN file_versions fv ON fv.file_id = f.id
-		 WHERE f.team_id = $1 AND f.is_deleted = false
+		 WHERE f.owner_id = $1 AND f.is_deleted = false
 		 AND fv.version_num = (
 		   SELECT MAX(version_num) FROM file_versions WHERE file_id = f.id
 		 )
 		 ORDER BY f.created_at DESC`,
-		req.TeamId,
+		req.UserId,
 	)
 	if err != nil {
 		return nil, status.Error(codes.Internal, "db error")

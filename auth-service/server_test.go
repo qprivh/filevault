@@ -2,26 +2,24 @@ package main
 
 import (
 	"context"
+	"database/sql"
 	"testing"
+	"time"
 
 	pb "filevault/proto/auth"
 
 	"github.com/DATA-DOG/go-sqlmock"
+	"golang.org/x/crypto/bcrypt"
 )
 
 func TestRegister_Success(t *testing.T) {
-	db, mock, err := sqlmock.New()
-	if err != nil {
-		t.Fatalf("failed to create mock: %v", err)
-	}
+	db, mock, _ := sqlmock.New()
 	defer db.Close()
 
 	mock.ExpectQuery("SELECT EXISTS").
 		WillReturnRows(sqlmock.NewRows([]string{"exists"}).AddRow(false))
-
 	mock.ExpectQuery("INSERT INTO users").
-		WillReturnRows(sqlmock.NewRows([]string{"id"}).
-			AddRow("test-uuid-1234"))
+		WillReturnRows(sqlmock.NewRows([]string{"id"}).AddRow("test-uuid-1234"))
 
 	server := &authServer{db: db, jwtSecret: "test-secret"}
 	resp, err := server.Register(context.Background(), &pb.RegisterRequest{
@@ -54,5 +52,152 @@ func TestRegister_DuplicateEmail(t *testing.T) {
 
 	if err == nil {
 		t.Error("expected error for duplicate email, got nil")
+	}
+}
+
+func TestRegister_DBErrorOnCheck(t *testing.T) {
+	db, mock, _ := sqlmock.New()
+	defer db.Close()
+
+	mock.ExpectQuery("SELECT EXISTS").WillReturnError(sql.ErrConnDone)
+
+	server := &authServer{db: db, jwtSecret: "test-secret"}
+	_, err := server.Register(context.Background(), &pb.RegisterRequest{
+		Email: "u@test.com", Password: "pass",
+	})
+	if err == nil {
+		t.Error("expected db error")
+	}
+}
+
+func TestRegister_DBErrorOnInsert(t *testing.T) {
+	db, mock, _ := sqlmock.New()
+	defer db.Close()
+
+	mock.ExpectQuery("SELECT EXISTS").
+		WillReturnRows(sqlmock.NewRows([]string{"exists"}).AddRow(false))
+	mock.ExpectQuery("INSERT INTO users").WillReturnError(sql.ErrConnDone)
+
+	server := &authServer{db: db, jwtSecret: "test-secret"}
+	_, err := server.Register(context.Background(), &pb.RegisterRequest{
+		Email: "u@test.com", Password: "pass",
+	})
+	if err == nil {
+		t.Error("expected error on insert failure")
+	}
+}
+
+func TestLogin_Success(t *testing.T) {
+	db, mock, _ := sqlmock.New()
+	defer db.Close()
+
+	hash, _ := bcrypt.GenerateFromPassword([]byte("password123"), bcrypt.DefaultCost)
+	mock.ExpectQuery("SELECT id, password_hash FROM users").
+		WillReturnRows(sqlmock.NewRows([]string{"id", "password_hash"}).
+			AddRow("user-uuid", string(hash)))
+
+	server := &authServer{db: db, jwtSecret: "test-secret"}
+	resp, err := server.Login(context.Background(), &pb.LoginRequest{
+		Email:    "u@test.com",
+		Password: "password123",
+	})
+	if err != nil {
+		t.Fatalf("expected no error, got %v", err)
+	}
+	if resp.AccessToken == "" {
+		t.Error("expected access token")
+	}
+	if resp.RefreshToken == "" {
+		t.Error("expected refresh token")
+	}
+	if resp.UserId != "user-uuid" {
+		t.Error("wrong user id")
+	}
+}
+
+func TestLogin_WrongPassword(t *testing.T) {
+	db, mock, _ := sqlmock.New()
+	defer db.Close()
+
+	hash, _ := bcrypt.GenerateFromPassword([]byte("correct"), bcrypt.DefaultCost)
+	mock.ExpectQuery("SELECT id, password_hash FROM users").
+		WillReturnRows(sqlmock.NewRows([]string{"id", "password_hash"}).
+			AddRow("user-uuid", string(hash)))
+
+	server := &authServer{db: db, jwtSecret: "test-secret"}
+	_, err := server.Login(context.Background(), &pb.LoginRequest{
+		Email:    "u@test.com",
+		Password: "wrong-password",
+	})
+	if err == nil {
+		t.Error("expected error for wrong password")
+	}
+}
+
+func TestLogin_UserNotFound(t *testing.T) {
+	db, mock, _ := sqlmock.New()
+	defer db.Close()
+
+	mock.ExpectQuery("SELECT id, password_hash FROM users").
+		WillReturnError(sql.ErrNoRows)
+
+	server := &authServer{db: db, jwtSecret: "test-secret"}
+	_, err := server.Login(context.Background(), &pb.LoginRequest{
+		Email:    "nobody@test.com",
+		Password: "pass",
+	})
+	if err == nil {
+		t.Error("expected not found error")
+	}
+}
+
+func TestValidateToken_Valid(t *testing.T) {
+	server := &authServer{jwtSecret: "test-secret"}
+	tok, err := server.generateToken("user-id-1", "u@test.com", 15*time.Minute)
+	if err != nil {
+		t.Fatalf("token generation failed: %v", err)
+	}
+
+	resp, err := server.ValidateToken(context.Background(), &pb.ValidateRequest{Token: tok})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !resp.Valid {
+		t.Error("expected valid token")
+	}
+	if resp.UserId != "user-id-1" {
+		t.Errorf("expected user-id-1, got %s", resp.UserId)
+	}
+	if resp.Email != "u@test.com" {
+		t.Errorf("expected email, got %s", resp.Email)
+	}
+}
+
+func TestValidateToken_Invalid(t *testing.T) {
+	server := &authServer{jwtSecret: "test-secret"}
+	resp, _ := server.ValidateToken(context.Background(), &pb.ValidateRequest{
+		Token: "invalid.junk.token",
+	})
+	if resp.Valid {
+		t.Error("expected invalid token")
+	}
+}
+
+func TestValidateToken_EmptyToken(t *testing.T) {
+	server := &authServer{jwtSecret: "test-secret"}
+	resp, _ := server.ValidateToken(context.Background(), &pb.ValidateRequest{Token: ""})
+	if resp.Valid {
+		t.Error("expected invalid for empty token")
+	}
+}
+
+func TestValidateToken_WrongSecret(t *testing.T) {
+	signer := &authServer{jwtSecret: "secret-1"}
+	tok, _ := signer.generateToken("user-id", "u@test.com", 15*time.Minute)
+
+	verifier := &authServer{jwtSecret: "different-secret"}
+	resp, _ := verifier.ValidateToken(context.Background(), &pb.ValidateRequest{Token: tok})
+	if resp.Valid {
+		t.Error("expected invalid token signed with different secret")
 	}
 }
