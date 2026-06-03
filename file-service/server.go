@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strconv"
 	"time"
 
 	pb "filevault/proto/file"
@@ -20,6 +21,7 @@ type fileServer struct {
 	pb.UnimplementedFileServiceServer
 	db          *sql.DB
 	storageRoot string
+	audit       *AuditClient
 }
 
 // UploadFile — загрузка файла с дедупликацией по SHA-256
@@ -64,6 +66,7 @@ func (s *fileServer) UploadFile(ctx context.Context, req *pb.UploadRequest) (*pb
 
 		// CASE 1: same name + same hash → duplicate
 		if lastHash == fileHash {
+			s.audit.Log(req.UserId, "upload_duplicate", fileID, `{"filename":"`+req.Filename+`"}`)
 			return &pb.UploadResponse{
 				FileId:   fileID,
 				Version:  lastVersion,
@@ -89,7 +92,7 @@ func (s *fileServer) UploadFile(ctx context.Context, req *pb.UploadRequest) (*pb
 		if err != nil {
 			return nil, status.Error(codes.Internal, "failed to create version")
 		}
-
+		s.audit.Log(req.UserId, "upload_new_version", fileID, `{"filename":"`+req.Filename+`","version":`+itoa(int(newVersion))+`}`)
 		return &pb.UploadResponse{
 			FileId:   fileID,
 			Version:  newVersion,
@@ -142,6 +145,7 @@ func (s *fileServer) UploadFile(ctx context.Context, req *pb.UploadRequest) (*pb
 
 	// CASE 3: different name + same hash → content_exists
 	if hashExists {
+		s.audit.Log(req.UserId, "upload_dedup", fileID, `{"filename":"`+req.Filename+`","duplicate_of":"`+duplicateOf+`"}`)
 		return &pb.UploadResponse{
 			FileId:      fileID,
 			Version:     1,
@@ -153,6 +157,7 @@ func (s *fileServer) UploadFile(ctx context.Context, req *pb.UploadRequest) (*pb
 	}
 
 	// CASE 4: different name + different hash → created
+	s.audit.Log(req.UserId, "upload_created", fileID, `{"filename":"`+req.Filename+`"}`)
 	return &pb.UploadResponse{
 		FileId:   fileID,
 		Version:  1,
@@ -195,7 +200,7 @@ func (s *fileServer) GetFile(ctx context.Context, req *pb.GetFileRequest) (*pb.G
 	if err != nil {
 		return nil, status.Error(codes.Internal, "failed to read file")
 	}
-
+	s.audit.Log(req.UserId, "download", req.FileId, `{"filename":"`+filename+`"}`)
 	return &pb.GetFileResponse{
 		FileId:   req.FileId,
 		Filename: filename,
@@ -219,7 +224,7 @@ func (s *fileServer) DeleteFile(ctx context.Context, req *pb.DeleteFileRequest) 
 	if rows == 0 {
 		return nil, status.Error(codes.NotFound, "file not found or not owner")
 	}
-
+	s.audit.Log(req.UserId, "delete", req.FileId, "{}")
 	return &pb.DeleteFileResponse{
 		Success: true,
 		Message: "file deleted",
@@ -264,4 +269,9 @@ func (s *fileServer) saveFile(content []byte, hash, filename string) (string, er
 	ext := filepath.Ext(filename)
 	path := filepath.Join(dir, fmt.Sprintf("%s%s", hash, ext))
 	return path, os.WriteFile(path, content, 0644)
+}
+
+// itoa converts int to string
+func itoa(n int) string {
+	return strconv.Itoa(n)
 }

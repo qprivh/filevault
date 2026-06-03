@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"database/sql"
+	"fmt"
 
 	pb "filevault/proto/version"
 
@@ -12,7 +13,8 @@ import (
 
 type versionServer struct {
 	pb.UnimplementedVersionServiceServer
-	db *sql.DB
+	db    *sql.DB
+	audit *AuditClient
 }
 
 func (s *versionServer) GetHistory(ctx context.Context, req *pb.GetHistoryRequest) (*pb.GetHistoryResponse, error) {
@@ -84,6 +86,9 @@ func (s *versionServer) RevertToVersion(ctx context.Context, req *pb.RevertReque
 	if err != nil {
 		return nil, status.Error(codes.Internal, "failed to create revert version")
 	}
+
+	s.audit.Log(req.UserId, "revert", req.FileId,
+		fmt.Sprintf(`{"reverted_to_version":%d,"new_version":%d}`, req.VersionNum, newVersion))
 
 	return &pb.RevertResponse{
 		Success:    true,

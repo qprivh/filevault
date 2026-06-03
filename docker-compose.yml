@@ -30,11 +30,14 @@ services:
       DB_NAME: filevault
       JWT_SECRET: super-secret-key-change-in-prod
       GRPC_PORT: 50051
+      AUDIT_SERVICE: filevault-audit:50054
     ports:
       - "50051:50051"
     depends_on:
       postgres:
         condition: service_healthy
+      audit-service:
+        condition: service_started
     restart: on-failure
   file-service:
     build:
@@ -49,6 +52,7 @@ services:
       DB_NAME: filevault
       GRPC_PORT: 50052
       STORAGE_ROOT: /app/storage
+      AUDIT_SERVICE: filevault-audit:50054
     ports:
       - "50052:50052"
     volumes:
@@ -56,6 +60,8 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+      audit-service:
+        condition: service_started
     restart: on-failure
   version-service:
     build:
@@ -69,11 +75,14 @@ services:
       DB_PASSWORD: postgres
       DB_NAME: filevault
       GRPC_PORT: 50053
+      AUDIT_SERVICE: filevault-audit:50054
     ports:
       - "50053:50053"
     depends_on:
       postgres:
         condition: service_healthy
+      audit-service:
+        condition: service_started
     restart: on-failure
   gateway:
     build:
@@ -84,6 +93,7 @@ services:
       AUTH_SERVICE: filevault-auth:50051
       FILE_SERVICE: filevault-files:50052
       VERSION_SERVICE: filevault-versions:50053
+      AUDIT_SERVICE: filevault-audit:50054
       PORT: 8080
     ports:
       - "8080:8080"
@@ -91,6 +101,7 @@ services:
       - auth-service
       - file-service
       - version-service
+      - audit-service
   nginx:
     build:
       context: .
@@ -101,6 +112,24 @@ services:
       - "80:80"
     depends_on:
       - gateway
+  audit-service:
+    build:
+      context: .
+      dockerfile: audit-service/Dockerfile
+    container_name: filevault-audit
+    environment:
+      DB_HOST: postgres
+      DB_PORT: 5432
+      DB_USER: postgres
+      DB_PASSWORD: postgres
+      DB_NAME: filevault
+      GRPC_PORT: 50054
+    ports:
+      - "50054:50054"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: on-failure
 
 volumes:
   postgres_data:

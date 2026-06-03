@@ -14,8 +14,13 @@ func main() {
 	db := connectDB()
 	defer db.Close()
 
+	audit := newAuditClient(getEnv("AUDIT_SERVICE", "localhost:50054"))
+
 	grpcServer := grpc.NewServer()
-	pb.RegisterVersionServiceServer(grpcServer, &versionServer{db: db})
+	pb.RegisterVersionServiceServer(grpcServer, &versionServer{
+		db:    db,
+		audit: audit,
+	})
 	reflection.Register(grpcServer)
 
 	port := getEnv("GRPC_PORT", "50053")

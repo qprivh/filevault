@@ -20,10 +20,13 @@ func main() {
 		log.Fatalf("failed to create storage dir: %v", err)
 	}
 
+	audit := newAuditClient(getEnv("AUDIT_SERVICE", "localhost:50054"))
+
 	grpcServer := grpc.NewServer()
 	pb.RegisterFileServiceServer(grpcServer, &fileServer{
 		db:          db,
 		storageRoot: storageRoot,
+		audit:       audit,
 	})
 	reflection.Register(grpcServer)
 
