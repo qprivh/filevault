@@ -3,7 +3,6 @@ package main
 import (
 	"log"
 	"net"
-	"os"
 
 	pb "filevault/proto/auth"
 
@@ -15,14 +14,14 @@ func main() {
 	db := connectDB()
 	defer db.Close()
 
-	grpcServer := grpc.NewServer()
+	audit := newAuditClient(getEnv("AUDIT_SERVICE", "localhost:50054"))
 
+	grpcServer := grpc.NewServer()
 	pb.RegisterAuthServiceServer(grpcServer, &authServer{
 		db:        db,
 		jwtSecret: getEnv("JWT_SECRET", "change-me-in-production"),
+		audit:     audit,
 	})
-
-	// Включаем reflection — для grpcurl и отладки
 	reflection.Register(grpcServer)
 
 	port := getEnv("GRPC_PORT", "50051")
@@ -35,6 +34,4 @@ func main() {
 	if err := grpcServer.Serve(lis); err != nil {
 		log.Fatalf("failed to serve: %v", err)
 	}
-
-	_ = os.Getenv
 }

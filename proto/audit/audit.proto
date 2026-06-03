@@ -1,0 +1,65 @@
+syntax = "proto3";
+
+package audit;
+
+option go_package = "filevault/proto/audit";
+
+service AuditService {
+    rpc LogAction(LogActionRequest)                  returns (LogActionResponse);
+    rpc GetUserLogs(GetUserLogsRequest)              returns (GetUserLogsResponse);
+    rpc GetResourceLogs(GetResourceLogsRequest)      returns (GetResourceLogsResponse);
+    rpc QueryLogs(QueryLogsRequest)                  returns (QueryLogsResponse);
+}
+
+message LogActionRequest {
+    string user_id     = 1;
+    string action      = 2;
+    string resource_id = 3;
+    string details     = 4;
+    string ip_address  = 5;
+}
+
+message LogActionResponse {
+    string log_id  = 1;
+    bool   success = 2;
+}
+
+message LogEntry {
+    string log_id      = 1;
+    string user_id     = 2;
+    string action      = 3;
+    string resource_id = 4;
+    string details     = 5;
+    string ip_address  = 6;
+    string created_at  = 7;
+}
+
+message GetUserLogsRequest {
+    string user_id = 1;
+    int32  limit   = 2;
+}
+
+message GetUserLogsResponse {
+    repeated LogEntry logs = 1;
+}
+
+message GetResourceLogsRequest {
+    string resource_id = 1;
+    int32  limit       = 2;
+}
+
+message GetResourceLogsResponse {
+    repeated LogEntry logs = 1;
+}
+
+message QueryLogsRequest {
+    string user_id     = 1;
+    string action      = 2;
+    string resource_id = 3;
+    int32  limit       = 4;
+}
+
+message QueryLogsResponse {
+    repeated LogEntry logs  = 1;
+    int32             total = 2;
+}

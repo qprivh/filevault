@@ -17,6 +17,7 @@ type authServer struct {
 	pb.UnimplementedAuthServiceServer
 	db        *sql.DB
 	jwtSecret string
+	audit     *AuditClient
 }
 
 // Register — регистрация нового пользователя
@@ -50,6 +51,8 @@ func (s *authServer) Register(ctx context.Context, req *pb.RegisterRequest) (*pb
 	if err != nil {
 		return nil, status.Errorf(codes.Internal, "failed to create user: %v", err)
 	}
+
+	s.audit.Log(userID, "register", userID, `{"email":"`+req.Email+`"}`)
 
 	return &pb.RegisterResponse{
 		UserId:  userID,
@@ -89,6 +92,8 @@ func (s *authServer) Login(ctx context.Context, req *pb.LoginRequest) (*pb.Login
 	if err != nil {
 		return nil, status.Error(codes.Internal, "failed to generate refresh token")
 	}
+
+	s.audit.Log(userID, "login", userID, `{"email":"`+req.Email+`"}`)
 
 	return &pb.LoginResponse{
 		AccessToken:  accessToken,
