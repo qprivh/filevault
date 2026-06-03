@@ -94,6 +94,7 @@ services:
       FILE_SERVICE: filevault-files:50052
       VERSION_SERVICE: filevault-versions:50053
       AUDIT_SERVICE: filevault-audit:50054
+      TEAM_SERVICE: filevault-teams:50055
       PORT: 8080
     ports:
       - "8080:8080"
@@ -102,6 +103,8 @@ services:
       - file-service
       - version-service
       - audit-service
+      - team-service
+    restart: on-failure
   nginx:
     build:
       context: .
@@ -129,6 +132,27 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+    restart: on-failure
+  team-service:
+    build:
+      context: .
+      dockerfile: team-service/Dockerfile
+    container_name: filevault-teams
+    environment:
+      DB_HOST: postgres
+      DB_PORT: 5432
+      DB_USER: postgres
+      DB_PASSWORD: postgres
+      DB_NAME: filevault
+      GRPC_PORT: 50055
+      AUDIT_SERVICE: filevault-audit:50054
+    ports:
+      - "50055:50055"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      audit-service:
+        condition: service_started
     restart: on-failure
 
 volumes:

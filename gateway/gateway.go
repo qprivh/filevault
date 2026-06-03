@@ -9,6 +9,7 @@ import (
 
 	authpb "filevault/proto/auth"
 	filepb "filevault/proto/file"
+	teampb "filevault/proto/team"
 	versionpb "filevault/proto/version"
 
 	"google.golang.org/grpc/codes"
@@ -19,6 +20,7 @@ type Gateway struct {
 	authClient    authpb.AuthServiceClient
 	fileClient    filepb.FileServiceClient
 	versionClient versionpb.VersionServiceClient
+	teamClient    teampb.TeamServiceClient
 }
 
 func (gw *Gateway) setupRoutes() http.Handler {
@@ -28,6 +30,8 @@ func (gw *Gateway) setupRoutes() http.Handler {
 	mux.HandleFunc("/api/auth/login", gw.handleLogin)
 	mux.HandleFunc("/api/files/upload", gw.authMiddleware(gw.handleUpload))
 	mux.HandleFunc("/api/files/", gw.authMiddleware(gw.handleFiles))
+	mux.HandleFunc("/api/teams/", gw.authMiddleware(gw.handleTeams))
+	mux.HandleFunc("/api/teams", gw.authMiddleware(gw.handleTeams))
 
 	return mux
 }
@@ -258,17 +262,33 @@ func writeError(w http.ResponseWriter, code int, msg string) {
 }
 
 func handleGRPCError(w http.ResponseWriter, err error) {
-	st, _ := status.FromError(err)
-	switch st.Code() {
-	case codes.NotFound:
-		writeError(w, http.StatusNotFound, st.Message())
-	case codes.AlreadyExists:
-		writeError(w, http.StatusConflict, st.Message())
-	case codes.Unauthenticated:
-		writeError(w, http.StatusUnauthorized, st.Message())
-	default:
-		writeError(w, http.StatusInternalServerError, st.Message())
+	st, ok := status.FromError(err)
+	if !ok {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
 	}
+
+	var httpCode int
+	switch st.Code() {
+	case codes.InvalidArgument:
+		httpCode = http.StatusBadRequest // 400
+	case codes.Unauthenticated:
+		httpCode = http.StatusUnauthorized // 401
+	case codes.PermissionDenied:
+		httpCode = http.StatusForbidden // 403
+	case codes.NotFound:
+		httpCode = http.StatusNotFound // 404
+	case codes.AlreadyExists:
+		httpCode = http.StatusConflict // 409
+	case codes.ResourceExhausted:
+		httpCode = http.StatusTooManyRequests // 429
+	case codes.Unavailable:
+		httpCode = http.StatusServiceUnavailable // 503
+	default:
+		httpCode = http.StatusInternalServerError // 500
+	}
+
+	writeError(w, httpCode, st.Message())
 }
 
 func (gw *Gateway) handleRevert(w http.ResponseWriter, r *http.Request, fileID, userID string) {
@@ -286,4 +306,115 @@ func (gw *Gateway) handleRevert(w http.ResponseWriter, r *http.Request, fileID, 
 		return
 	}
 	writeJSON(w, http.StatusOK, resp)
+}
+
+func (gw *Gateway) handleTeams(w http.ResponseWriter, r *http.Request, userID string) {
+	path := strings.TrimPrefix(r.URL.Path, "/api/teams")
+	path = strings.TrimPrefix(path, "/")
+	parts := strings.Split(path, "/")
+
+	switch {
+	// POST /api/teams — create team
+	case r.Method == http.MethodPost && (path == "" || path == "/"):
+		var body struct {
+			Name        string `json:"name"`
+			Description string `json:"description"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+			writeError(w, http.StatusBadRequest, "invalid json")
+			return
+		}
+		resp, err := gw.teamClient.CreateTeam(context.Background(), &teampb.CreateTeamRequest{
+			Name: body.Name, Description: body.Description, UserId: userID,
+		})
+		if err != nil {
+			handleGRPCError(w, err)
+			return
+		}
+		writeJSON(w, http.StatusCreated, resp.Team)
+
+	// GET /api/teams — list user teams
+	case r.Method == http.MethodGet && (path == "" || path == "/"):
+		resp, err := gw.teamClient.ListUserTeams(context.Background(), &teampb.ListUserTeamsRequest{
+			UserId: userID,
+		})
+		if err != nil {
+			handleGRPCError(w, err)
+			return
+		}
+		writeJSON(w, http.StatusOK, resp.Teams)
+
+	// GET /api/teams/{id} — get team
+	case r.Method == http.MethodGet && len(parts) == 1:
+		resp, err := gw.teamClient.GetTeam(context.Background(), &teampb.GetTeamRequest{
+			TeamId: parts[0], UserId: userID,
+		})
+		if err != nil {
+			handleGRPCError(w, err)
+			return
+		}
+		writeJSON(w, http.StatusOK, resp.Team)
+
+	// GET /api/teams/{id}/members
+	case r.Method == http.MethodGet && len(parts) == 2 && parts[1] == "members":
+		resp, err := gw.teamClient.ListTeamMembers(context.Background(), &teampb.ListTeamMembersRequest{
+			TeamId: parts[0], UserId: userID,
+		})
+		if err != nil {
+			handleGRPCError(w, err)
+			return
+		}
+		writeJSON(w, http.StatusOK, resp.Members)
+
+	// POST /api/teams/{id}/members — add member
+	case r.Method == http.MethodPost && len(parts) == 2 && parts[1] == "members":
+		var body struct {
+			MemberId string `json:"member_id"`
+			Role     string `json:"role"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+			writeError(w, http.StatusBadRequest, "invalid json")
+			return
+		}
+		resp, err := gw.teamClient.AddMember(context.Background(), &teampb.AddMemberRequest{
+			TeamId: parts[0], UserId: userID, MemberId: body.MemberId, Role: body.Role,
+		})
+		if err != nil {
+			handleGRPCError(w, err)
+			return
+		}
+		writeJSON(w, http.StatusOK, resp)
+
+	// DELETE /api/teams/{id}/members/{memberId}
+	case r.Method == http.MethodDelete && len(parts) == 3 && parts[1] == "members":
+		resp, err := gw.teamClient.RemoveMember(context.Background(), &teampb.RemoveMemberRequest{
+			TeamId: parts[0], UserId: userID, MemberId: parts[2],
+		})
+		if err != nil {
+			handleGRPCError(w, err)
+			return
+		}
+		writeJSON(w, http.StatusOK, resp)
+
+	// PUT /api/teams/{id}/members/{memberId}/role
+	case r.Method == http.MethodPut && len(parts) == 4 && parts[1] == "members" && parts[3] == "role":
+		var body struct {
+			NewRole string `json:"new_role"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+			writeError(w, http.StatusBadRequest, "invalid json")
+			return
+		}
+		resp, err := gw.teamClient.UpdateMemberRole(context.Background(), &teampb.UpdateMemberRoleRequest{
+			TeamId: parts[0], UserId: userID, MemberId: parts[2], NewRole: body.NewRole,
+		})
+		if err != nil {
+			handleGRPCError(w, err)
+			return
+		}
+		writeJSON(w, http.StatusOK, resp)
+
+	default:
+		writeError(w, http.StatusNotFound, "route not found")
+	}
 }
