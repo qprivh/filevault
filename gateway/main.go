@@ -6,6 +6,7 @@ import (
 
 	authpb "filevault/proto/auth"
 	filepb "filevault/proto/file"
+	teampb "filevault/proto/team"
 	versionpb "filevault/proto/version"
 
 	"google.golang.org/grpc"
@@ -13,23 +14,44 @@ import (
 )
 
 func main() {
-	authConn, _ := grpc.NewClient(getEnv("AUTH_SERVICE", "localhost:50051"),
-		grpc.WithTransportCredentials(insecure.NewCredentials()),
-	)
-	fileConn, _ := grpc.NewClient(getEnv("FILE_SERVICE", "localhost:50052"),
-		grpc.WithTransportCredentials(insecure.NewCredentials()),
-	)
-	versionConn, _ := grpc.NewClient(getEnv("VERSION_SERVICE", "localhost:50053"),
-		grpc.WithTransportCredentials(insecure.NewCredentials()),
-	)
+	authConn, err := grpc.NewClient(getEnv("AUTH_SERVICE", "localhost:50051"),
+		grpc.WithTransportCredentials(insecure.NewCredentials()))
+	if err != nil {
+		log.Fatalf("failed to connect to auth service: %v", err)
+	}
+	defer authConn.Close()
+
+	fileConn, err := grpc.NewClient(getEnv("FILE_SERVICE", "localhost:50052"),
+		grpc.WithTransportCredentials(insecure.NewCredentials()))
+	if err != nil {
+		log.Fatalf("failed to connect to file service: %v", err)
+	}
+	defer fileConn.Close()
+
+	versionConn, err := grpc.NewClient(getEnv("VERSION_SERVICE", "localhost:50053"),
+		grpc.WithTransportCredentials(insecure.NewCredentials()))
+	if err != nil {
+		log.Fatalf("failed to connect to version service: %v", err)
+	}
+	defer versionConn.Close()
+
+	teamConn, err := grpc.NewClient(getEnv("TEAM_SERVICE", "localhost:50055"),
+		grpc.WithTransportCredentials(insecure.NewCredentials()))
+	if err != nil {
+		log.Fatalf("failed to connect to team service: %v", err)
+	}
+	defer teamConn.Close()
 
 	gw := &Gateway{
 		authClient:    authpb.NewAuthServiceClient(authConn),
 		fileClient:    filepb.NewFileServiceClient(fileConn),
 		versionClient: versionpb.NewVersionServiceClient(versionConn),
+		teamClient:    teampb.NewTeamServiceClient(teamConn),
 	}
 
 	port := getEnv("PORT", "8080")
 	log.Printf("api-gateway started on port %s", port)
-	http.ListenAndServe(":"+port, gw.setupRoutes())
+	if err := http.ListenAndServe(":"+port, gw.setupRoutes()); err != nil {
+		log.Fatalf("server failed: %v", err)
+	}
 }

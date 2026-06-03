@@ -21,10 +21,11 @@ CREATE TABLE users (
 -- TEAMS
 -- ============================================
 CREATE TABLE teams (
-    id          UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    name        VARCHAR(100) NOT NULL,
-    owner_id    UUID NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
-    created_at  TIMESTAMP DEFAULT NOW()
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    name VARCHAR(255) NOT NULL,
+    description TEXT,
+    created_by UUID NOT NULL REFERENCES users(id),
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
 
 -- ============================================
