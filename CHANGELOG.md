@@ -1,0 +1,59 @@
+# Changelog
+
+All notable changes to FileVault are documented in this file.
+Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
+versioning follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [Unreleased]
+
+### Planned
+- Team Service (team management, member roles)
+- Permission Service (RBAC, file sharing)
+- Conflict Service (concurrent edit resolution)
+
+## [0.4.0-alpha] — 2026-06-03
+
+### Added
+- Audit Service with 4 gRPC methods (LogAction, GetUserLogs, GetResourceLogs, QueryLogs)
+- Cross-service audit integration (auth/file/version services log all actions)
+- Fire-and-forget async audit logging via goroutines
+- 8 unit tests for audit service
+
+### Changed
+- File upload logic: 4-case state machine (created / new_version / duplicate / content_exists)
+- Frontend: multi-file upload with detailed Upload Report modal
+- Gateway: 100MB upload limit via MaxBytesReader
+
+### Fixed
+- Multi-file selection from native dialog
+- Drag & drop now replaces selection instead of appending
+- Choose Files button click handler
+
+## [0.3.0] — 2026-06-02
+
+### Added
+- Frontend with vanilla JS (login, register, file upload, version history)
+- Nginx reverse proxy with SSL termination
+- 31 Playwright E2E tests
+
+## [0.2.0] — 2026-06-01
+
+### Added
+- File Service (upload with SHA-256 deduplication, versioning)
+- Version Service (history, revert)
+- API Gateway (REST → gRPC translation)
+- Integration tests across services
+
+## [0.1.0] — 2026-05-28
+
+### Added
+- Initial database schema (7 tables, 8 indexes)
+- Auth Service (JWT, bcrypt, registration, login)
+- Docker Compose orchestration
+- TDD setup with sqlmock
+
+[Unreleased]: https://01.tomorrow-school.ai/git/nkamenov/filevault/compare/v0.4.0-alpha...HEAD
+[0.4.0-alpha]: https://01.tomorrow-school.ai/git/nkamenov/filevault/releases/tag/v0.4.0-alpha
+[0.3.0]: https://01.tomorrow-school.ai/git/nkamenov/filevault/releases/tag/v0.3.0
+[0.2.0]: https://01.tomorrow-school.ai/git/nkamenov/filevault/releases/tag/v0.2.0
+[0.1.0]: https://01.tomorrow-school.ai/git/nkamenov/filevault/releases/tag/v0.1.0
