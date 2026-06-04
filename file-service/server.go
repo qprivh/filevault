@@ -22,6 +22,7 @@ type fileServer struct {
 	db          *sql.DB
 	storageRoot string
 	audit       *AuditClient
+	conflict    *ConflictClient
 }
 
 // UploadFile — загрузка файла с дедупликацией по SHA-256
@@ -76,6 +77,24 @@ func (s *fileServer) UploadFile(ctx context.Context, req *pb.UploadRequest) (*pb
 			}, nil
 		}
 
+		// Проверка конфликта: если клиент указал based_on_version и он устарел
+		if req.BasedOnVersion > 0 && req.BasedOnVersion < lastVersion {
+			conflictID, _ := s.conflict.Detect(ctx, fileID, req.UserId,
+				req.BasedOnVersion, lastVersion, req.Content, fileHash)
+			if conflictID != "" {
+				s.audit.Log(req.UserId, "upload_conflict", fileID,
+					`{"filename":"`+req.Filename+`","conflict_id":"`+conflictID+`"}`)
+				return &pb.UploadResponse{
+					FileId:     fileID,
+					Version:    lastVersion,
+					FileHash:   fileHash,
+					Status:     "conflict",
+					Message:    "conflict detected, please resolve",
+					ConflictId: conflictID,
+				}, nil
+			}
+		}
+
 		// CASE 2: same name + different hash → new version
 		filePath, err := s.resolveFilePath(req.Content, fileHash, req.Filename, existingPath, hashExists)
 		if err != nil {
@@ -83,6 +102,7 @@ func (s *fileServer) UploadFile(ctx context.Context, req *pb.UploadRequest) (*pb
 		}
 
 		newVersion := lastVersion + 1
+	
 		_, err = s.db.QueryContext(ctx,
 			`INSERT INTO file_versions (file_id, version_num, file_path, file_hash, size_bytes, uploaded_by, comment)
 			 VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id`,

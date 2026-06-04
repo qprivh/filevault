@@ -22,14 +22,15 @@ const (
 )
 
 type UploadRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Filename      string                 `protobuf:"bytes,1,opt,name=filename,proto3" json:"filename,omitempty"`
-	Content       []byte                 `protobuf:"bytes,2,opt,name=content,proto3" json:"content,omitempty"`
-	UserId        string                 `protobuf:"bytes,3,opt,name=user_id,json=userId,proto3" json:"user_id,omitempty"`
-	TeamId        string                 `protobuf:"bytes,4,opt,name=team_id,json=teamId,proto3" json:"team_id,omitempty"`
-	Comment       string                 `protobuf:"bytes,5,opt,name=comment,proto3" json:"comment,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state          protoimpl.MessageState `protogen:"open.v1"`
+	Filename       string                 `protobuf:"bytes,1,opt,name=filename,proto3" json:"filename,omitempty"`
+	Content        []byte                 `protobuf:"bytes,2,opt,name=content,proto3" json:"content,omitempty"`
+	UserId         string                 `protobuf:"bytes,3,opt,name=user_id,json=userId,proto3" json:"user_id,omitempty"`
+	TeamId         string                 `protobuf:"bytes,4,opt,name=team_id,json=teamId,proto3" json:"team_id,omitempty"`
+	Comment        string                 `protobuf:"bytes,5,opt,name=comment,proto3" json:"comment,omitempty"`
+	BasedOnVersion int32                  `protobuf:"varint,6,opt,name=based_on_version,json=basedOnVersion,proto3" json:"based_on_version,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
 }
 
 func (x *UploadRequest) Reset() {
@@ -97,14 +98,22 @@ func (x *UploadRequest) GetComment() string {
 	return ""
 }
 
+func (x *UploadRequest) GetBasedOnVersion() int32 {
+	if x != nil {
+		return x.BasedOnVersion
+	}
+	return 0
+}
+
 type UploadResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	FileId        string                 `protobuf:"bytes,1,opt,name=file_id,json=fileId,proto3" json:"file_id,omitempty"`
 	Version       int32                  `protobuf:"varint,2,opt,name=version,proto3" json:"version,omitempty"`
 	FileHash      string                 `protobuf:"bytes,3,opt,name=file_hash,json=fileHash,proto3" json:"file_hash,omitempty"`
-	Status        string                 `protobuf:"bytes,4,opt,name=status,proto3" json:"status,omitempty"`                              // "created", "new_version", "duplicate", "content_exists"
-	Message       string                 `protobuf:"bytes,5,opt,name=message,proto3" json:"message,omitempty"`                            // человекочитаемое сообщение
-	DuplicateOf   string                 `protobuf:"bytes,6,opt,name=duplicate_of,json=duplicateOf,proto3" json:"duplicate_of,omitempty"` // имя существующего файла с тем же содержимым
+	Status        string                 `protobuf:"bytes,4,opt,name=status,proto3" json:"status,omitempty"`
+	Message       string                 `protobuf:"bytes,5,opt,name=message,proto3" json:"message,omitempty"`
+	DuplicateOf   string                 `protobuf:"bytes,6,opt,name=duplicate_of,json=duplicateOf,proto3" json:"duplicate_of,omitempty"`
+	ConflictId    string                 `protobuf:"bytes,7,opt,name=conflict_id,json=conflictId,proto3" json:"conflict_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -177,6 +186,13 @@ func (x *UploadResponse) GetMessage() string {
 func (x *UploadResponse) GetDuplicateOf() string {
 	if x != nil {
 		return x.DuplicateOf
+	}
+	return ""
+}
+
+func (x *UploadResponse) GetConflictId() string {
+	if x != nil {
+		return x.ConflictId
 	}
 	return ""
 }
@@ -581,20 +597,23 @@ var File_proto_file_file_proto protoreflect.FileDescriptor
 
 const file_proto_file_file_proto_rawDesc = "" +
 	"\n" +
-	"\x15proto/file/file.proto\x12\x04file\"\x91\x01\n" +
+	"\x15proto/file/file.proto\x12\x04file\"\xbb\x01\n" +
 	"\rUploadRequest\x12\x1a\n" +
 	"\bfilename\x18\x01 \x01(\tR\bfilename\x12\x18\n" +
 	"\acontent\x18\x02 \x01(\fR\acontent\x12\x17\n" +
 	"\auser_id\x18\x03 \x01(\tR\x06userId\x12\x17\n" +
 	"\ateam_id\x18\x04 \x01(\tR\x06teamId\x12\x18\n" +
-	"\acomment\x18\x05 \x01(\tR\acomment\"\xb5\x01\n" +
+	"\acomment\x18\x05 \x01(\tR\acomment\x12(\n" +
+	"\x10based_on_version\x18\x06 \x01(\x05R\x0ebasedOnVersion\"\xd6\x01\n" +
 	"\x0eUploadResponse\x12\x17\n" +
 	"\afile_id\x18\x01 \x01(\tR\x06fileId\x12\x18\n" +
 	"\aversion\x18\x02 \x01(\x05R\aversion\x12\x1b\n" +
 	"\tfile_hash\x18\x03 \x01(\tR\bfileHash\x12\x16\n" +
 	"\x06status\x18\x04 \x01(\tR\x06status\x12\x18\n" +
 	"\amessage\x18\x05 \x01(\tR\amessage\x12!\n" +
-	"\fduplicate_of\x18\x06 \x01(\tR\vduplicateOf\"B\n" +
+	"\fduplicate_of\x18\x06 \x01(\tR\vduplicateOf\x12\x1f\n" +
+	"\vconflict_id\x18\a \x01(\tR\n" +
+	"conflictId\"B\n" +
 	"\x0eGetFileRequest\x12\x17\n" +
 	"\afile_id\x18\x01 \x01(\tR\x06fileId\x12\x17\n" +
 	"\auser_id\x18\x02 \x01(\tR\x06userId\"z\n" +

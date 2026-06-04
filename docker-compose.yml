@@ -53,6 +53,7 @@ services:
       GRPC_PORT: 50052
       STORAGE_ROOT: /app/storage
       AUDIT_SERVICE: filevault-audit:50054
+      CONFLICT_SERVICE: filevault-conflicts:50057 
     ports:
       - "50052:50052"
     volumes:
@@ -61,6 +62,8 @@ services:
       postgres:
         condition: service_healthy
       audit-service:
+        condition: service_started
+      conflict-service:
         condition: service_started
     restart: on-failure
   version-service:
@@ -95,7 +98,8 @@ services:
       VERSION_SERVICE: filevault-versions:50053
       AUDIT_SERVICE: filevault-audit:50054
       TEAM_SERVICE: filevault-teams:50055
-      PERMISSION_SERVICE: filevault-permissions:50056 
+      PERMISSION_SERVICE: filevault-permissions:50056
+      CONFLICT_SERVICE: filevault-conflicts:50057  
       PORT: 8080
     ports:
       - "8080:8080"
@@ -105,7 +109,8 @@ services:
       - version-service
       - audit-service
       - team-service
-      - permission-service  
+      - permission-service
+      - conflict-service    
     restart: on-failure
   nginx:
     build:
@@ -177,6 +182,28 @@ services:
       audit-service:
         condition: service_started
     restart: on-failure
+  conflict-service:
+    build:
+      context: .
+      dockerfile: conflict-service/Dockerfile
+    container_name: filevault-conflicts
+    environment:
+      DB_HOST: postgres
+      DB_PORT: 5432
+      DB_USER: postgres
+      DB_PASSWORD: postgres
+      DB_NAME: filevault
+      GRPC_PORT: 50057
+      AUDIT_SERVICE: filevault-audit:50054
+    ports:
+      - "50057:50057"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      audit-service:
+        condition: service_started
+    restart: on-failure
+
 volumes:
   postgres_data:
   files_storage:

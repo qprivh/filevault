@@ -5,6 +5,7 @@ import (
 	"net/http"
 
 	authpb "filevault/proto/auth"
+	conflictpb "filevault/proto/conflict"
 	filepb "filevault/proto/file"
 	permpb "filevault/proto/permission"
 	teampb "filevault/proto/team"
@@ -50,13 +51,22 @@ func main() {
 	}
 	defer permConn.Close()
 
+	conflictConn, err := grpc.NewClient(getEnv("CONFLICT_SERVICE", "localhost:50057"),
+		grpc.WithTransportCredentials(insecure.NewCredentials()))
+	if err != nil {
+		log.Fatalf("failed to connect to conflict service: %v", err)
+	}
+	defer conflictConn.Close()
+
 	gw := &Gateway{
 		authClient:       authpb.NewAuthServiceClient(authConn),
 		fileClient:       filepb.NewFileServiceClient(fileConn),
 		versionClient:    versionpb.NewVersionServiceClient(versionConn),
 		teamClient:       teampb.NewTeamServiceClient(teamConn),
-		permissionClient: permpb.NewPermissionServiceClient(permConn), // ← ДОБАВЬ
+		permissionClient: permpb.NewPermissionServiceClient(permConn),
+		conflictClient:   conflictpb.NewConflictServiceClient(conflictConn), // ← ДОБАВЬ
 	}
+
 	port := getEnv("PORT", "8080")
 	log.Printf("api-gateway started on port %s", port)
 	if err := http.ListenAndServe(":"+port, gw.setupRoutes()); err != nil {

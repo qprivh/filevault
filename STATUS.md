@@ -10,16 +10,16 @@
 | Service | Port | Status | Tests |
 |---------|------|--------|-------|
 | Auth | 50051 | ✅ Done | 11 |
-| File | 50052 | ✅ Done | 12 |
+| File | 50052 | ✅ Done | 14 |
 | Version | 50053 | ✅ Done | 9 |
 | Audit | 50054 | ✅ Done | 8 |
 | Team | 50055 | ✅ Done | 14 |
-| Permission | 50056 | 🚧 In progress | — |
-| Conflict | 50057 | ⬜ Pending | — |
+| Permission | 50056 | ✅ Done | 15 |
+| Conflict | 50057 | ✅ Done | 14 |
 | Gateway | 8080 | ✅ Done | 16 |
 | Nginx | 443 | ✅ Done | — |
-| **Total Go tests** | | | **79** |
-| **Total E2E tests** | | | **41** |
+| **Total Go tests** | | | **108** |
+| **Total E2E tests** | | | **60** |
 
 ---
 
@@ -104,6 +104,27 @@ ip_address      inet (nullable)
 created_at      timestamp
 ```
 
+### conflicts
+```
+id                    uuid PK
+file_id               uuid FK → files(id) ON DELETE CASCADE
+user_id               uuid FK → users(id) ON DELETE CASCADE
+based_on_version      int
+current_version       int
+conflicting_content   bytea
+conflicting_hash      varchar(64)
+status                varchar(20)    CHECK IN ('detected','resolved','abandoned')  DEFAULT 'detected'
+resolution            varchar(20)    CHECK IN ('keep_mine','keep_theirs','merged')  nullable
+resolved_version      int            nullable
+detected_at           timestamp      DEFAULT now()
+resolved_at           timestamp      nullable
+
+INDEX idx_conflicts_file_id  (file_id)
+INDEX idx_conflicts_user_id  (user_id)
+INDEX idx_conflicts_status   (status)
+INDEX idx_conflicts_detected (detected_at DESC)
+```
+
 ---
 
 ## Service RPC Methods
@@ -152,7 +173,7 @@ ListTeamMembers(team_id, user_id)                → []Member
 ListUserTeams(user_id)                           → []Team
 ```
 
-### Permission Service (planned)
+### Permission Service
 ```
 GrantPermission(user_id, resource_id, resource_type, perms, granted_by)  → permission_id, success
 
@@ -168,6 +189,18 @@ UpdatePermission(user_id, resource_id, perms, granted_by)  → success
 ```
 
 ---
+
+### Conflict Service (proto/conflict/conflict.proto)
+```
+DetectConflict(file_id, user_id, based_on_version, current_version, content, hash)
+  → conflict_id, created
+GetConflict(conflict_id, user_id)               → Conflict + conflicting_content
+ListUserConflicts(user_id, status?)             → []Conflict
+ListFileConflicts(file_id, user_id)             → []Conflict
+ResolveConflict(conflict_id, user_id, resolution, merged_content?)
+  → success, resolved_version
+AbandonConflict(conflict_id, user_id)           → success
+```
 
 ## Gateway REST Endpoints
 
@@ -197,6 +230,24 @@ POST   /api/teams/{id}/members                 → 200 success
 DELETE /api/teams/{id}/members/{userId}        → 200 success
 PUT    /api/teams/{id}/members/{userId}/role   → 200 success
 ```
+### Permissions
+```
+POST   /api/permissions                        → 201 permission_id
+GET    /api/permissions/me                     → 200 []my permissions
+GET    /api/permissions/resource/{id}          → 200 []who has access
+GET    /api/permissions/check?resource=&action= → 200 { allowed }
+PUT    /api/permissions                        → 200 success
+DELETE /api/permissions?user=&resource=        → 200 success
+```
+### Conflicts
+```
+GET  /api/conflicts                            → 200 []my conflicts
+GET  /api/conflicts?status=detected            → 200 filtered
+GET  /api/conflicts/{id}                       → 200 conflict + content
+GET  /api/conflicts/file/{fileId}              → 200 []file conflicts
+POST /api/conflicts/{id}/resolve               → 200 success
+POST /api/conflicts/{id}/abandon               → 200 success
+```
 
 ---
 
@@ -207,7 +258,11 @@ All mutation methods log to Audit Service via fire-and-forget goroutine:
 ```go
 s.audit.Log(userID, action, resourceID, detailsJSON)
 ```
-Actions: `register`, `login`, `upload_created`, `upload_new_version`, `upload_duplicate`, `upload_dedup`, `download`, `delete`, `revert`, `team_create`, `team_member_add`, `team_member_remove`, `team_role_update`
+Actions: `register`, `login`, `upload_created`, `upload_new_version`, 
+`upload_duplicate`, `upload_dedup`, `upload_conflict`, `download`, `delete`, `revert`, 
+`team_create`, `team_member_add`, `team_member_remove`, `team_role_update`,
+`permission_grant`, `permission_revoke`, `permission_update`,
+`conflict_detected`, `conflict_resolved`, `conflict_abandoned`
 
 ### gRPC Error → HTTP Code Mapping (Gateway)
 ```
@@ -223,6 +278,7 @@ Unavailable         → 503
 ### Transactions
 - File upload (insert file + insert version): wrapped in tx
 - Team creation (insert team + insert admin member): wrapped in tx
+- Conflict resolution: атомарное обновление статуса
 
 ---
 
@@ -230,18 +286,22 @@ Unavailable         → 503
 
 | Layer | Count | Tool |
 |-------|-------|------|
-| Unit (Go) | 79 | sqlmock |
+| Unit (Go) | 99 | sqlmock |
 | Integration (Go) | 9 | live services |
 | E2E browser (Playwright) | 31 | chromium |
-| E2E API (Playwright) | 10 | request.fetch |
-| **Total** | **129** | |
+| E2E API (Playwright) | 29 | request.fetch |
+| **Total** | **168** | |
 
 ---
 
 ## Open Items
 
-- [ ] Permission Service (current)
-- [ ] Conflict Service
+## Open Items
+
+- [x] Audit Service
+- [x] Team Service
+- [x] Permission Service
+- [x] Conflict Service
 - [ ] Frontend updates for teams/permissions/conflicts
 - [ ] Final architecture diagrams (Mermaid)
 - [ ] CONTRIBUTING.md (Git Flow docs)

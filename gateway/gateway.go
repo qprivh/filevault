@@ -5,9 +5,11 @@ import (
 	"encoding/json"
 	"io"
 	"net/http"
+	"strconv"
 	"strings"
 
 	authpb "filevault/proto/auth"
+	conflictpb "filevault/proto/conflict"
 	filepb "filevault/proto/file"
 	permpb "filevault/proto/permission"
 	teampb "filevault/proto/team"
@@ -23,6 +25,7 @@ type Gateway struct {
 	versionClient    versionpb.VersionServiceClient
 	teamClient       teampb.TeamServiceClient
 	permissionClient permpb.PermissionServiceClient
+	conflictClient   conflictpb.ConflictServiceClient // ← ДОБАВЬ
 }
 
 func (gw *Gateway) setupRoutes() http.Handler {
@@ -36,6 +39,8 @@ func (gw *Gateway) setupRoutes() http.Handler {
 	mux.HandleFunc("/api/teams", gw.authMiddleware(gw.handleTeams))
 	mux.HandleFunc("/api/permissions/", gw.authMiddleware(gw.handlePermissions))
 	mux.HandleFunc("/api/permissions", gw.authMiddleware(gw.handlePermissions))
+	mux.HandleFunc("/api/conflicts/", gw.authMiddleware(gw.handleConflicts))
+	mux.HandleFunc("/api/conflicts", gw.authMiddleware(gw.handleConflicts))
 
 	return mux
 }
@@ -127,11 +132,20 @@ func (gw *Gateway) handleUpload(w http.ResponseWriter, r *http.Request, userID s
 		return
 	}
 
+	basedOnStr := r.FormValue("based_on_version")
+	var basedOn int32
+	if basedOnStr != "" {
+		if n, err := strconv.Atoi(basedOnStr); err == nil {
+			basedOn = int32(n)
+		}
+	}
+
 	resp, err := gw.fileClient.UploadFile(context.Background(), &filepb.UploadRequest{
-		Filename: header.Filename,
-		Content:  content,
-		UserId:   userID,
-		Comment:  r.FormValue("comment"),
+		Filename:       header.Filename,
+		Content:        content,
+		UserId:         userID,
+		Comment:        r.FormValue("comment"),
+		BasedOnVersion: basedOn,
 	})
 	if err != nil {
 		handleGRPCError(w, err)
@@ -145,6 +159,7 @@ func (gw *Gateway) handleUpload(w http.ResponseWriter, r *http.Request, userID s
 		"status":       resp.Status,
 		"message":      resp.Message,
 		"duplicate_of": resp.DuplicateOf,
+		"conflict_id":  resp.ConflictId,
 	})
 }
 
@@ -539,6 +554,90 @@ func (gw *Gateway) handlePermissions(w http.ResponseWriter, r *http.Request, use
 			return
 		}
 		writeJSON(w, http.StatusOK, resp)
+
+	default:
+		writeError(w, http.StatusNotFound, "route not found")
+	}
+}
+
+func (gw *Gateway) handleConflicts(w http.ResponseWriter, r *http.Request, userID string) {
+	path := strings.TrimPrefix(r.URL.Path, "/api/conflicts")
+	path = strings.TrimPrefix(path, "/")
+	parts := strings.Split(path, "/")
+
+	switch {
+	// GET /api/conflicts — мои конфликты (опционально ?status=detected)
+	case r.Method == http.MethodGet && (path == "" || path == "/"):
+		resp, err := gw.conflictClient.ListUserConflicts(context.Background(), &conflictpb.ListUserConflictsRequest{
+			UserId: userID,
+			Status: r.URL.Query().Get("status"),
+		})
+		if err != nil {
+			handleGRPCError(w, err)
+			return
+		}
+		writeJSON(w, http.StatusOK, resp.Conflicts)
+
+	// GET /api/conflicts/{id}
+	case r.Method == http.MethodGet && len(parts) == 1:
+		resp, err := gw.conflictClient.GetConflict(context.Background(), &conflictpb.GetConflictRequest{
+			ConflictId: parts[0],
+			UserId:     userID,
+		})
+		if err != nil {
+			handleGRPCError(w, err)
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]interface{}{
+			"conflict": resp.Conflict,
+			"content":  string(resp.ConflictingContent),
+		})
+
+	// POST /api/conflicts/{id}/resolve
+	case r.Method == http.MethodPost && len(parts) == 2 && parts[1] == "resolve":
+		var body struct {
+			Resolution    string `json:"resolution"`
+			MergedContent string `json:"merged_content"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+			writeError(w, http.StatusBadRequest, "invalid json")
+			return
+		}
+		resp, err := gw.conflictClient.ResolveConflict(context.Background(), &conflictpb.ResolveConflictRequest{
+			ConflictId:    parts[0],
+			UserId:        userID,
+			Resolution:    body.Resolution,
+			MergedContent: []byte(body.MergedContent),
+		})
+		if err != nil {
+			handleGRPCError(w, err)
+			return
+		}
+		writeJSON(w, http.StatusOK, resp)
+
+	// POST /api/conflicts/{id}/abandon
+	case r.Method == http.MethodPost && len(parts) == 2 && parts[1] == "abandon":
+		resp, err := gw.conflictClient.AbandonConflict(context.Background(), &conflictpb.AbandonConflictRequest{
+			ConflictId: parts[0],
+			UserId:     userID,
+		})
+		if err != nil {
+			handleGRPCError(w, err)
+			return
+		}
+		writeJSON(w, http.StatusOK, resp)
+
+	// GET /api/conflicts/file/{fileId}
+	case r.Method == http.MethodGet && len(parts) == 2 && parts[0] == "file":
+		resp, err := gw.conflictClient.ListFileConflicts(context.Background(), &conflictpb.ListFileConflictsRequest{
+			FileId: parts[1],
+			UserId: userID,
+		})
+		if err != nil {
+			handleGRPCError(w, err)
+			return
+		}
+		writeJSON(w, http.StatusOK, resp.Conflicts)
 
 	default:
 		writeError(w, http.StatusNotFound, "route not found")
