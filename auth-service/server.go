@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"database/sql"
+	"strings"
 	"time"
 
 	pb "filevault/proto/auth"
@@ -133,4 +134,41 @@ func (s *authServer) generateToken(userID, email string, duration time.Duration)
 	}
 	token := jwt.NewWithClaims(jwt.SigningMethodHS256, claims)
 	return token.SignedString([]byte(s.jwtSecret))
+}
+
+func (s *authServer) SearchUsers(ctx context.Context, req *pb.SearchUsersRequest) (*pb.SearchUsersResponse, error) {
+	q := strings.TrimSpace(req.Query)
+	if q == "" {
+		return nil, status.Error(codes.InvalidArgument, "query required")
+	}
+
+	limit := req.Limit
+	if limit <= 0 || limit > 50 {
+		limit = 10
+	}
+
+	pattern := "%" + q + "%"
+
+	rows, err := s.db.QueryContext(ctx,
+		`SELECT id, username, email FROM users
+		 WHERE username ILIKE $1 OR email ILIKE $1
+		 ORDER BY username
+		 LIMIT $2`,
+		pattern, limit,
+	)
+	if err != nil {
+		return nil, status.Error(codes.Internal, "db error")
+	}
+	defer rows.Close()
+
+	var users []*pb.UserInfo
+	for rows.Next() {
+		u := &pb.UserInfo{}
+		if err := rows.Scan(&u.Id, &u.Username, &u.Email); err != nil {
+			continue
+		}
+		users = append(users, u)
+	}
+
+	return &pb.SearchUsersResponse{Users: users}, nil
 }
