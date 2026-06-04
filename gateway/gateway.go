@@ -41,6 +41,7 @@ func (gw *Gateway) setupRoutes() http.Handler {
 	mux.HandleFunc("/api/permissions", gw.authMiddleware(gw.handlePermissions))
 	mux.HandleFunc("/api/conflicts/", gw.authMiddleware(gw.handleConflicts))
 	mux.HandleFunc("/api/conflicts", gw.authMiddleware(gw.handleConflicts))
+	mux.HandleFunc("/api/users/search", gw.authMiddleware(gw.handleSearchUsers))
 
 	return mux
 }
@@ -168,6 +169,12 @@ func (gw *Gateway) handleFiles(w http.ResponseWriter, r *http.Request, userID st
 	path := strings.TrimPrefix(r.URL.Path, "/api/files/")
 	parts := strings.Split(path, "/")
 	fileID := parts[0]
+
+	// Список расшаренных файлов
+	if path == "shared" && r.Method == http.MethodGet {
+		gw.handleListSharedFiles(w, r, userID)
+		return
+	}
 
 	// Список файлов
 	if path == "" && r.Method == http.MethodGet {
@@ -642,4 +649,37 @@ func (gw *Gateway) handleConflicts(w http.ResponseWriter, r *http.Request, userI
 	default:
 		writeError(w, http.StatusNotFound, "route not found")
 	}
+}
+
+func (gw *Gateway) handleSearchUsers(w http.ResponseWriter, r *http.Request, userID string) {
+	if r.Method != http.MethodGet {
+		writeError(w, http.StatusMethodNotAllowed, "method not allowed")
+		return
+	}
+	q := r.URL.Query().Get("q")
+	if q == "" {
+		writeError(w, http.StatusBadRequest, "query required")
+		return
+	}
+
+	resp, err := gw.authClient.SearchUsers(context.Background(), &authpb.SearchUsersRequest{
+		Query: q,
+		Limit: 10,
+	})
+	if err != nil {
+		handleGRPCError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, resp.Users)
+}
+
+func (gw *Gateway) handleListSharedFiles(w http.ResponseWriter, r *http.Request, userID string) {
+	resp, err := gw.fileClient.ListSharedFiles(context.Background(), &filepb.ListSharedFilesRequest{
+		UserId: userID,
+	})
+	if err != nil {
+		handleGRPCError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, resp)
 }

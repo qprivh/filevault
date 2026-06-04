@@ -439,3 +439,53 @@ func TestUploadFile_NoConflict_BasedOnCurrent(t *testing.T) {
 		t.Errorf("expected new_version (no conflict), got %s", resp.Status)
 	}
 }
+
+func TestListSharedFiles_Success(t *testing.T) {
+	db, mock, _ := sqlmock.New()
+	defer db.Close()
+
+	rows := sqlmock.NewRows([]string{
+		"file_id", "filename", "version", "size", "owner_id", "owner_name",
+		"can_read", "can_write", "can_delete", "can_share",
+	}).
+		AddRow("f1", "shared1.txt", 2, 1024, "owner1", "alice", true, false, false, false).
+		AddRow("f2", "shared2.pdf", 1, 2048, "owner2", "bob", true, true, false, false)
+
+	mock.ExpectQuery("SELECT").
+		WithArgs("user-1").
+		WillReturnRows(rows)
+
+	server := &fileServer{db: db}
+	resp, err := server.ListSharedFiles(context.Background(), &pb.ListSharedFilesRequest{
+		UserId: "user-1",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(resp.Files) != 2 {
+		t.Errorf("expected 2, got %d", len(resp.Files))
+	}
+}
+
+func TestListSharedFiles_Empty(t *testing.T) {
+	db, mock, _ := sqlmock.New()
+	defer db.Close()
+
+	mock.ExpectQuery("SELECT").
+		WithArgs("loner").
+		WillReturnRows(sqlmock.NewRows([]string{
+			"file_id", "filename", "version", "size", "owner_id", "owner_name",
+			"can_read", "can_write", "can_delete", "can_share",
+		}))
+
+	server := &fileServer{db: db}
+	resp, err := server.ListSharedFiles(context.Background(), &pb.ListSharedFilesRequest{
+		UserId: "loner",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(resp.Files) != 0 {
+		t.Errorf("expected 0, got %d", len(resp.Files))
+	}
+}

@@ -102,7 +102,7 @@ func (s *fileServer) UploadFile(ctx context.Context, req *pb.UploadRequest) (*pb
 		}
 
 		newVersion := lastVersion + 1
-	
+
 		_, err = s.db.QueryContext(ctx,
 			`INSERT INTO file_versions (file_id, version_num, file_path, file_hash, size_bytes, uploaded_by, comment)
 			 VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id`,
@@ -294,4 +294,42 @@ func (s *fileServer) saveFile(content []byte, hash, filename string) (string, er
 // itoa converts int to string
 func itoa(n int) string {
 	return strconv.Itoa(n)
+}
+
+// ListSharedFiles — файлы, расшаренные с этим пользователем (он не owner)
+func (s *fileServer) ListSharedFiles(ctx context.Context, req *pb.ListSharedFilesRequest) (*pb.ListSharedFilesResponse, error) {
+
+	rows, err := s.db.QueryContext(ctx,
+		`SELECT f.id AS file_id, f.name AS filename, fv.version_num AS version,
+		        fv.size_bytes AS size, f.owner_id, u.username AS owner_name,
+		        p.can_read, p.can_write, p.can_delete, p.can_share
+		 FROM permissions p
+		 JOIN files f ON f.id = p.resource_id AND f.is_deleted = false
+		 JOIN users u ON u.id = f.owner_id
+		 JOIN file_versions fv ON fv.file_id = f.id
+		 WHERE p.user_id = $1
+		   AND p.resource_type = 'file'
+		   AND fv.version_num = (SELECT MAX(version_num) FROM file_versions WHERE file_id = f.id)
+		 ORDER BY f.created_at DESC`,
+		req.UserId,
+	)
+	if err != nil {
+		return nil, status.Error(codes.Internal, "db error")
+	}
+	defer rows.Close()
+
+	var files []*pb.SharedFileInfo
+	for rows.Next() {
+		f := &pb.SharedFileInfo{}
+		if err := rows.Scan(
+			&f.FileId, &f.Filename, &f.Version, &f.Size,
+			&f.OwnerId, &f.OwnerName,
+			&f.CanRead, &f.CanWrite, &f.CanDelete, &f.CanShare,
+		); err != nil {
+			continue
+		}
+		files = append(files, f)
+	}
+
+	return &pb.ListSharedFilesResponse{Files: files}, nil
 }

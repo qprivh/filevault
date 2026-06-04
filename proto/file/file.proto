@@ -9,6 +9,7 @@ service FileService {
     rpc GetFile(GetFileRequest)         returns (GetFileResponse);
     rpc DeleteFile(DeleteFileRequest)   returns (DeleteFileResponse);
     rpc ListFiles(ListFilesRequest)     returns (ListFilesResponse);
+    rpc ListSharedFiles(ListSharedFilesRequest) returns (ListSharedFilesResponse);
 }
 
 message UploadRequest {
@@ -67,4 +68,25 @@ message FileInfo {
 
 message ListFilesResponse {
     repeated FileInfo files = 1;
+}
+
+message ListSharedFilesRequest {
+    string user_id = 1;
+}
+
+message SharedFileInfo {
+    string file_id   = 1;
+    string filename  = 2;
+    int32  version   = 3;
+    int64  size      = 4;
+    string owner_id  = 5;
+    string owner_name = 6;
+    bool   can_read   = 7;
+    bool   can_write  = 8;
+    bool   can_delete = 9;
+    bool   can_share  = 10;
+}
+
+message ListSharedFilesResponse {
+    repeated SharedFileInfo files = 1;
 }

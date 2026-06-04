@@ -201,3 +201,59 @@ func TestValidateToken_WrongSecret(t *testing.T) {
 		t.Error("expected invalid token signed with different secret")
 	}
 }
+
+func TestSearchUsers_ByEmail(t *testing.T) {
+	db, mock, _ := sqlmock.New()
+	defer db.Close()
+
+	rows := sqlmock.NewRows([]string{"id", "username", "email"}).
+		AddRow("u1", "alice", "alice@test.com").
+		AddRow("u2", "alex", "alex@test.com")
+
+	mock.ExpectQuery("SELECT id, username, email FROM users").
+		WithArgs("%ali%", int32(10)).
+		WillReturnRows(rows)
+
+	server := &authServer{db: db}
+	resp, err := server.SearchUsers(context.Background(), &pb.SearchUsersRequest{
+		Query: "ali",
+		Limit: 10,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(resp.Users) != 2 {
+		t.Errorf("expected 2, got %d", len(resp.Users))
+	}
+}
+
+func TestSearchUsers_EmptyQuery(t *testing.T) {
+	db, _, _ := sqlmock.New()
+	defer db.Close()
+
+	server := &authServer{db: db}
+	_, err := server.SearchUsers(context.Background(), &pb.SearchUsersRequest{
+		Query: "",
+	})
+	if err == nil {
+		t.Error("expected error for empty query")
+	}
+}
+
+func TestSearchUsers_DefaultLimit(t *testing.T) {
+	db, mock, _ := sqlmock.New()
+	defer db.Close()
+
+	mock.ExpectQuery("SELECT id, username, email FROM users").
+		WithArgs("%test%", int32(10)). // default = 10
+		WillReturnRows(sqlmock.NewRows([]string{"id", "username", "email"}))
+
+	server := &authServer{db: db}
+	_, err := server.SearchUsers(context.Background(), &pb.SearchUsersRequest{
+		Query: "test",
+		Limit: 0, // не задан
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+}
