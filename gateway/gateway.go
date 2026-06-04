@@ -9,6 +9,7 @@ import (
 
 	authpb "filevault/proto/auth"
 	filepb "filevault/proto/file"
+	permpb "filevault/proto/permission"
 	teampb "filevault/proto/team"
 	versionpb "filevault/proto/version"
 
@@ -17,10 +18,11 @@ import (
 )
 
 type Gateway struct {
-	authClient    authpb.AuthServiceClient
-	fileClient    filepb.FileServiceClient
-	versionClient versionpb.VersionServiceClient
-	teamClient    teampb.TeamServiceClient
+	authClient       authpb.AuthServiceClient
+	fileClient       filepb.FileServiceClient
+	versionClient    versionpb.VersionServiceClient
+	teamClient       teampb.TeamServiceClient
+	permissionClient permpb.PermissionServiceClient
 }
 
 func (gw *Gateway) setupRoutes() http.Handler {
@@ -32,6 +34,8 @@ func (gw *Gateway) setupRoutes() http.Handler {
 	mux.HandleFunc("/api/files/", gw.authMiddleware(gw.handleFiles))
 	mux.HandleFunc("/api/teams/", gw.authMiddleware(gw.handleTeams))
 	mux.HandleFunc("/api/teams", gw.authMiddleware(gw.handleTeams))
+	mux.HandleFunc("/api/permissions/", gw.authMiddleware(gw.handlePermissions))
+	mux.HandleFunc("/api/permissions", gw.authMiddleware(gw.handlePermissions))
 
 	return mux
 }
@@ -407,6 +411,128 @@ func (gw *Gateway) handleTeams(w http.ResponseWriter, r *http.Request, userID st
 		}
 		resp, err := gw.teamClient.UpdateMemberRole(context.Background(), &teampb.UpdateMemberRoleRequest{
 			TeamId: parts[0], UserId: userID, MemberId: parts[2], NewRole: body.NewRole,
+		})
+		if err != nil {
+			handleGRPCError(w, err)
+			return
+		}
+		writeJSON(w, http.StatusOK, resp)
+
+	default:
+		writeError(w, http.StatusNotFound, "route not found")
+	}
+}
+
+func (gw *Gateway) handlePermissions(w http.ResponseWriter, r *http.Request, userID string) {
+	path := strings.TrimPrefix(r.URL.Path, "/api/permissions")
+	path = strings.TrimPrefix(path, "/")
+	parts := strings.Split(path, "/")
+
+	switch {
+	// POST /api/permissions — grant
+	case r.Method == http.MethodPost && (path == "" || path == "/"):
+		var body struct {
+			UserId       string `json:"user_id"`
+			ResourceId   string `json:"resource_id"`
+			ResourceType string `json:"resource_type"`
+			CanRead      bool   `json:"can_read"`
+			CanWrite     bool   `json:"can_write"`
+			CanDelete    bool   `json:"can_delete"`
+			CanShare     bool   `json:"can_share"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+			writeError(w, http.StatusBadRequest, "invalid json")
+			return
+		}
+		resp, err := gw.permissionClient.GrantPermission(context.Background(), &permpb.GrantPermissionRequest{
+			UserId:       body.UserId,
+			ResourceId:   body.ResourceId,
+			ResourceType: body.ResourceType,
+			Perms: &permpb.Perms{
+				CanRead: body.CanRead, CanWrite: body.CanWrite,
+				CanDelete: body.CanDelete, CanShare: body.CanShare,
+			},
+			GrantedBy: userID,
+		})
+		if err != nil {
+			handleGRPCError(w, err)
+			return
+		}
+		writeJSON(w, http.StatusCreated, resp)
+
+	// GET /api/permissions/me — список моих прав
+	case r.Method == http.MethodGet && path == "me":
+		resp, err := gw.permissionClient.ListUserPermissions(context.Background(), &permpb.ListUserPermissionsRequest{
+			UserId: userID,
+		})
+		if err != nil {
+			handleGRPCError(w, err)
+			return
+		}
+		writeJSON(w, http.StatusOK, resp.Permissions)
+
+	// GET /api/permissions/resource/{id} — кто имеет доступ к ресурсу
+	case r.Method == http.MethodGet && len(parts) == 2 && parts[0] == "resource":
+		resp, err := gw.permissionClient.ListResourcePermissions(context.Background(), &permpb.ListResourcePermissionsRequest{
+			ResourceId:  parts[1],
+			RequesterId: userID,
+		})
+		if err != nil {
+			handleGRPCError(w, err)
+			return
+		}
+		writeJSON(w, http.StatusOK, resp.Permissions)
+
+	// GET /api/permissions/check?resource={id}&action={read|write|delete|share}
+	case r.Method == http.MethodGet && path == "check":
+		q := r.URL.Query()
+		resp, err := gw.permissionClient.CheckPermission(context.Background(), &permpb.CheckPermissionRequest{
+			UserId:     userID,
+			ResourceId: q.Get("resource"),
+			Action:     q.Get("action"),
+		})
+		if err != nil {
+			handleGRPCError(w, err)
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]bool{"allowed": resp.Allowed})
+
+	// PUT /api/permissions — update
+	case r.Method == http.MethodPut && (path == "" || path == "/"):
+		var body struct {
+			UserId     string `json:"user_id"`
+			ResourceId string `json:"resource_id"`
+			CanRead    bool   `json:"can_read"`
+			CanWrite   bool   `json:"can_write"`
+			CanDelete  bool   `json:"can_delete"`
+			CanShare   bool   `json:"can_share"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+			writeError(w, http.StatusBadRequest, "invalid json")
+			return
+		}
+		resp, err := gw.permissionClient.UpdatePermission(context.Background(), &permpb.UpdatePermissionRequest{
+			UserId:     body.UserId,
+			ResourceId: body.ResourceId,
+			Perms: &permpb.Perms{
+				CanRead: body.CanRead, CanWrite: body.CanWrite,
+				CanDelete: body.CanDelete, CanShare: body.CanShare,
+			},
+			UpdatedBy: userID,
+		})
+		if err != nil {
+			handleGRPCError(w, err)
+			return
+		}
+		writeJSON(w, http.StatusOK, resp)
+
+	// DELETE /api/permissions?user={id}&resource={id}
+	case r.Method == http.MethodDelete && (path == "" || path == "/"):
+		q := r.URL.Query()
+		resp, err := gw.permissionClient.RevokePermission(context.Background(), &permpb.RevokePermissionRequest{
+			UserId:     q.Get("user"),
+			ResourceId: q.Get("resource"),
+			RevokedBy:  userID,
 		})
 		if err != nil {
 			handleGRPCError(w, err)

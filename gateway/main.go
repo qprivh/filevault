@@ -6,6 +6,7 @@ import (
 
 	authpb "filevault/proto/auth"
 	filepb "filevault/proto/file"
+	permpb "filevault/proto/permission"
 	teampb "filevault/proto/team"
 	versionpb "filevault/proto/version"
 
@@ -42,13 +43,20 @@ func main() {
 	}
 	defer teamConn.Close()
 
-	gw := &Gateway{
-		authClient:    authpb.NewAuthServiceClient(authConn),
-		fileClient:    filepb.NewFileServiceClient(fileConn),
-		versionClient: versionpb.NewVersionServiceClient(versionConn),
-		teamClient:    teampb.NewTeamServiceClient(teamConn),
+	permConn, err := grpc.NewClient(getEnv("PERMISSION_SERVICE", "localhost:50056"),
+		grpc.WithTransportCredentials(insecure.NewCredentials()))
+	if err != nil {
+		log.Fatalf("failed to connect to permission service: %v", err)
 	}
+	defer permConn.Close()
 
+	gw := &Gateway{
+		authClient:       authpb.NewAuthServiceClient(authConn),
+		fileClient:       filepb.NewFileServiceClient(fileConn),
+		versionClient:    versionpb.NewVersionServiceClient(versionConn),
+		teamClient:       teampb.NewTeamServiceClient(teamConn),
+		permissionClient: permpb.NewPermissionServiceClient(permConn), // ← ДОБАВЬ
+	}
 	port := getEnv("PORT", "8080")
 	log.Printf("api-gateway started on port %s", port)
 	if err := http.ListenAndServe(":"+port, gw.setupRoutes()); err != nil {
