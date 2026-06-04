@@ -19,10 +19,11 @@ import (
 const _ = grpc.SupportPackageIsVersion9
 
 const (
-	FileService_UploadFile_FullMethodName = "/file.FileService/UploadFile"
-	FileService_GetFile_FullMethodName    = "/file.FileService/GetFile"
-	FileService_DeleteFile_FullMethodName = "/file.FileService/DeleteFile"
-	FileService_ListFiles_FullMethodName  = "/file.FileService/ListFiles"
+	FileService_UploadFile_FullMethodName      = "/file.FileService/UploadFile"
+	FileService_GetFile_FullMethodName         = "/file.FileService/GetFile"
+	FileService_DeleteFile_FullMethodName      = "/file.FileService/DeleteFile"
+	FileService_ListFiles_FullMethodName       = "/file.FileService/ListFiles"
+	FileService_ListSharedFiles_FullMethodName = "/file.FileService/ListSharedFiles"
 )
 
 // FileServiceClient is the client API for FileService service.
@@ -33,6 +34,7 @@ type FileServiceClient interface {
 	GetFile(ctx context.Context, in *GetFileRequest, opts ...grpc.CallOption) (*GetFileResponse, error)
 	DeleteFile(ctx context.Context, in *DeleteFileRequest, opts ...grpc.CallOption) (*DeleteFileResponse, error)
 	ListFiles(ctx context.Context, in *ListFilesRequest, opts ...grpc.CallOption) (*ListFilesResponse, error)
+	ListSharedFiles(ctx context.Context, in *ListSharedFilesRequest, opts ...grpc.CallOption) (*ListSharedFilesResponse, error)
 }
 
 type fileServiceClient struct {
@@ -83,6 +85,16 @@ func (c *fileServiceClient) ListFiles(ctx context.Context, in *ListFilesRequest,
 	return out, nil
 }
 
+func (c *fileServiceClient) ListSharedFiles(ctx context.Context, in *ListSharedFilesRequest, opts ...grpc.CallOption) (*ListSharedFilesResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ListSharedFilesResponse)
+	err := c.cc.Invoke(ctx, FileService_ListSharedFiles_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // FileServiceServer is the server API for FileService service.
 // All implementations must embed UnimplementedFileServiceServer
 // for forward compatibility.
@@ -91,6 +103,7 @@ type FileServiceServer interface {
 	GetFile(context.Context, *GetFileRequest) (*GetFileResponse, error)
 	DeleteFile(context.Context, *DeleteFileRequest) (*DeleteFileResponse, error)
 	ListFiles(context.Context, *ListFilesRequest) (*ListFilesResponse, error)
+	ListSharedFiles(context.Context, *ListSharedFilesRequest) (*ListSharedFilesResponse, error)
 	mustEmbedUnimplementedFileServiceServer()
 }
 
@@ -112,6 +125,9 @@ func (UnimplementedFileServiceServer) DeleteFile(context.Context, *DeleteFileReq
 }
 func (UnimplementedFileServiceServer) ListFiles(context.Context, *ListFilesRequest) (*ListFilesResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method ListFiles not implemented")
+}
+func (UnimplementedFileServiceServer) ListSharedFiles(context.Context, *ListSharedFilesRequest) (*ListSharedFilesResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method ListSharedFiles not implemented")
 }
 func (UnimplementedFileServiceServer) mustEmbedUnimplementedFileServiceServer() {}
 func (UnimplementedFileServiceServer) testEmbeddedByValue()                     {}
@@ -206,6 +222,24 @@ func _FileService_ListFiles_Handler(srv interface{}, ctx context.Context, dec fu
 	return interceptor(ctx, in, info, handler)
 }
 
+func _FileService_ListSharedFiles_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ListSharedFilesRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(FileServiceServer).ListSharedFiles(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: FileService_ListSharedFiles_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(FileServiceServer).ListSharedFiles(ctx, req.(*ListSharedFilesRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // FileService_ServiceDesc is the grpc.ServiceDesc for FileService service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -228,6 +262,10 @@ var FileService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "ListFiles",
 			Handler:    _FileService_ListFiles_Handler,
+		},
+		{
+			MethodName: "ListSharedFiles",
+			Handler:    _FileService_ListSharedFiles_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},

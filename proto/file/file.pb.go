@@ -593,6 +593,210 @@ func (x *ListFilesResponse) GetFiles() []*FileInfo {
 	return nil
 }
 
+type ListSharedFilesRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	UserId        string                 `protobuf:"bytes,1,opt,name=user_id,json=userId,proto3" json:"user_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListSharedFilesRequest) Reset() {
+	*x = ListSharedFilesRequest{}
+	mi := &file_proto_file_file_proto_msgTypes[9]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListSharedFilesRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListSharedFilesRequest) ProtoMessage() {}
+
+func (x *ListSharedFilesRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_proto_file_file_proto_msgTypes[9]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListSharedFilesRequest.ProtoReflect.Descriptor instead.
+func (*ListSharedFilesRequest) Descriptor() ([]byte, []int) {
+	return file_proto_file_file_proto_rawDescGZIP(), []int{9}
+}
+
+func (x *ListSharedFilesRequest) GetUserId() string {
+	if x != nil {
+		return x.UserId
+	}
+	return ""
+}
+
+type SharedFileInfo struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	FileId        string                 `protobuf:"bytes,1,opt,name=file_id,json=fileId,proto3" json:"file_id,omitempty"`
+	Filename      string                 `protobuf:"bytes,2,opt,name=filename,proto3" json:"filename,omitempty"`
+	Version       int32                  `protobuf:"varint,3,opt,name=version,proto3" json:"version,omitempty"`
+	Size          int64                  `protobuf:"varint,4,opt,name=size,proto3" json:"size,omitempty"`
+	OwnerId       string                 `protobuf:"bytes,5,opt,name=owner_id,json=ownerId,proto3" json:"owner_id,omitempty"`
+	OwnerName     string                 `protobuf:"bytes,6,opt,name=owner_name,json=ownerName,proto3" json:"owner_name,omitempty"`
+	CanRead       bool                   `protobuf:"varint,7,opt,name=can_read,json=canRead,proto3" json:"can_read,omitempty"`
+	CanWrite      bool                   `protobuf:"varint,8,opt,name=can_write,json=canWrite,proto3" json:"can_write,omitempty"`
+	CanDelete     bool                   `protobuf:"varint,9,opt,name=can_delete,json=canDelete,proto3" json:"can_delete,omitempty"`
+	CanShare      bool                   `protobuf:"varint,10,opt,name=can_share,json=canShare,proto3" json:"can_share,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SharedFileInfo) Reset() {
+	*x = SharedFileInfo{}
+	mi := &file_proto_file_file_proto_msgTypes[10]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SharedFileInfo) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SharedFileInfo) ProtoMessage() {}
+
+func (x *SharedFileInfo) ProtoReflect() protoreflect.Message {
+	mi := &file_proto_file_file_proto_msgTypes[10]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SharedFileInfo.ProtoReflect.Descriptor instead.
+func (*SharedFileInfo) Descriptor() ([]byte, []int) {
+	return file_proto_file_file_proto_rawDescGZIP(), []int{10}
+}
+
+func (x *SharedFileInfo) GetFileId() string {
+	if x != nil {
+		return x.FileId
+	}
+	return ""
+}
+
+func (x *SharedFileInfo) GetFilename() string {
+	if x != nil {
+		return x.Filename
+	}
+	return ""
+}
+
+func (x *SharedFileInfo) GetVersion() int32 {
+	if x != nil {
+		return x.Version
+	}
+	return 0
+}
+
+func (x *SharedFileInfo) GetSize() int64 {
+	if x != nil {
+		return x.Size
+	}
+	return 0
+}
+
+func (x *SharedFileInfo) GetOwnerId() string {
+	if x != nil {
+		return x.OwnerId
+	}
+	return ""
+}
+
+func (x *SharedFileInfo) GetOwnerName() string {
+	if x != nil {
+		return x.OwnerName
+	}
+	return ""
+}
+
+func (x *SharedFileInfo) GetCanRead() bool {
+	if x != nil {
+		return x.CanRead
+	}
+	return false
+}
+
+func (x *SharedFileInfo) GetCanWrite() bool {
+	if x != nil {
+		return x.CanWrite
+	}
+	return false
+}
+
+func (x *SharedFileInfo) GetCanDelete() bool {
+	if x != nil {
+		return x.CanDelete
+	}
+	return false
+}
+
+func (x *SharedFileInfo) GetCanShare() bool {
+	if x != nil {
+		return x.CanShare
+	}
+	return false
+}
+
+type ListSharedFilesResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Files         []*SharedFileInfo      `protobuf:"bytes,1,rep,name=files,proto3" json:"files,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListSharedFilesResponse) Reset() {
+	*x = ListSharedFilesResponse{}
+	mi := &file_proto_file_file_proto_msgTypes[11]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListSharedFilesResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListSharedFilesResponse) ProtoMessage() {}
+
+func (x *ListSharedFilesResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_proto_file_file_proto_msgTypes[11]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListSharedFilesResponse.ProtoReflect.Descriptor instead.
+func (*ListSharedFilesResponse) Descriptor() ([]byte, []int) {
+	return file_proto_file_file_proto_rawDescGZIP(), []int{11}
+}
+
+func (x *ListSharedFilesResponse) GetFiles() []*SharedFileInfo {
+	if x != nil {
+		return x.Files
+	}
+	return nil
+}
+
 var File_proto_file_file_proto protoreflect.FileDescriptor
 
 const file_proto_file_file_proto_rawDesc = "" +
@@ -638,14 +842,33 @@ const file_proto_file_file_proto_rawDesc = "" +
 	"\x04size\x18\x04 \x01(\x03R\x04size\x12\x19\n" +
 	"\bowner_id\x18\x05 \x01(\tR\aownerId\"9\n" +
 	"\x11ListFilesResponse\x12$\n" +
-	"\x05files\x18\x01 \x03(\v2\x0e.file.FileInfoR\x05files2\xfd\x01\n" +
+	"\x05files\x18\x01 \x03(\v2\x0e.file.FileInfoR\x05files\"1\n" +
+	"\x16ListSharedFilesRequest\x12\x17\n" +
+	"\auser_id\x18\x01 \x01(\tR\x06userId\"\xa1\x02\n" +
+	"\x0eSharedFileInfo\x12\x17\n" +
+	"\afile_id\x18\x01 \x01(\tR\x06fileId\x12\x1a\n" +
+	"\bfilename\x18\x02 \x01(\tR\bfilename\x12\x18\n" +
+	"\aversion\x18\x03 \x01(\x05R\aversion\x12\x12\n" +
+	"\x04size\x18\x04 \x01(\x03R\x04size\x12\x19\n" +
+	"\bowner_id\x18\x05 \x01(\tR\aownerId\x12\x1d\n" +
+	"\n" +
+	"owner_name\x18\x06 \x01(\tR\townerName\x12\x19\n" +
+	"\bcan_read\x18\a \x01(\bR\acanRead\x12\x1b\n" +
+	"\tcan_write\x18\b \x01(\bR\bcanWrite\x12\x1d\n" +
+	"\n" +
+	"can_delete\x18\t \x01(\bR\tcanDelete\x12\x1b\n" +
+	"\tcan_share\x18\n" +
+	" \x01(\bR\bcanShare\"E\n" +
+	"\x17ListSharedFilesResponse\x12*\n" +
+	"\x05files\x18\x01 \x03(\v2\x14.file.SharedFileInfoR\x05files2\xcd\x02\n" +
 	"\vFileService\x127\n" +
 	"\n" +
 	"UploadFile\x12\x13.file.UploadRequest\x1a\x14.file.UploadResponse\x126\n" +
 	"\aGetFile\x12\x14.file.GetFileRequest\x1a\x15.file.GetFileResponse\x12?\n" +
 	"\n" +
 	"DeleteFile\x12\x17.file.DeleteFileRequest\x1a\x18.file.DeleteFileResponse\x12<\n" +
-	"\tListFiles\x12\x16.file.ListFilesRequest\x1a\x17.file.ListFilesResponseB\x16Z\x14filevault/proto/fileb\x06proto3"
+	"\tListFiles\x12\x16.file.ListFilesRequest\x1a\x17.file.ListFilesResponse\x12N\n" +
+	"\x0fListSharedFiles\x12\x1c.file.ListSharedFilesRequest\x1a\x1d.file.ListSharedFilesResponseB\x16Z\x14filevault/proto/fileb\x06proto3"
 
 var (
 	file_proto_file_file_proto_rawDescOnce sync.Once
@@ -659,33 +882,39 @@ func file_proto_file_file_proto_rawDescGZIP() []byte {
 	return file_proto_file_file_proto_rawDescData
 }
 
-var file_proto_file_file_proto_msgTypes = make([]protoimpl.MessageInfo, 9)
+var file_proto_file_file_proto_msgTypes = make([]protoimpl.MessageInfo, 12)
 var file_proto_file_file_proto_goTypes = []any{
-	(*UploadRequest)(nil),      // 0: file.UploadRequest
-	(*UploadResponse)(nil),     // 1: file.UploadResponse
-	(*GetFileRequest)(nil),     // 2: file.GetFileRequest
-	(*GetFileResponse)(nil),    // 3: file.GetFileResponse
-	(*DeleteFileRequest)(nil),  // 4: file.DeleteFileRequest
-	(*DeleteFileResponse)(nil), // 5: file.DeleteFileResponse
-	(*ListFilesRequest)(nil),   // 6: file.ListFilesRequest
-	(*FileInfo)(nil),           // 7: file.FileInfo
-	(*ListFilesResponse)(nil),  // 8: file.ListFilesResponse
+	(*UploadRequest)(nil),           // 0: file.UploadRequest
+	(*UploadResponse)(nil),          // 1: file.UploadResponse
+	(*GetFileRequest)(nil),          // 2: file.GetFileRequest
+	(*GetFileResponse)(nil),         // 3: file.GetFileResponse
+	(*DeleteFileRequest)(nil),       // 4: file.DeleteFileRequest
+	(*DeleteFileResponse)(nil),      // 5: file.DeleteFileResponse
+	(*ListFilesRequest)(nil),        // 6: file.ListFilesRequest
+	(*FileInfo)(nil),                // 7: file.FileInfo
+	(*ListFilesResponse)(nil),       // 8: file.ListFilesResponse
+	(*ListSharedFilesRequest)(nil),  // 9: file.ListSharedFilesRequest
+	(*SharedFileInfo)(nil),          // 10: file.SharedFileInfo
+	(*ListSharedFilesResponse)(nil), // 11: file.ListSharedFilesResponse
 }
 var file_proto_file_file_proto_depIdxs = []int32{
-	7, // 0: file.ListFilesResponse.files:type_name -> file.FileInfo
-	0, // 1: file.FileService.UploadFile:input_type -> file.UploadRequest
-	2, // 2: file.FileService.GetFile:input_type -> file.GetFileRequest
-	4, // 3: file.FileService.DeleteFile:input_type -> file.DeleteFileRequest
-	6, // 4: file.FileService.ListFiles:input_type -> file.ListFilesRequest
-	1, // 5: file.FileService.UploadFile:output_type -> file.UploadResponse
-	3, // 6: file.FileService.GetFile:output_type -> file.GetFileResponse
-	5, // 7: file.FileService.DeleteFile:output_type -> file.DeleteFileResponse
-	8, // 8: file.FileService.ListFiles:output_type -> file.ListFilesResponse
-	5, // [5:9] is the sub-list for method output_type
-	1, // [1:5] is the sub-list for method input_type
-	1, // [1:1] is the sub-list for extension type_name
-	1, // [1:1] is the sub-list for extension extendee
-	0, // [0:1] is the sub-list for field type_name
+	7,  // 0: file.ListFilesResponse.files:type_name -> file.FileInfo
+	10, // 1: file.ListSharedFilesResponse.files:type_name -> file.SharedFileInfo
+	0,  // 2: file.FileService.UploadFile:input_type -> file.UploadRequest
+	2,  // 3: file.FileService.GetFile:input_type -> file.GetFileRequest
+	4,  // 4: file.FileService.DeleteFile:input_type -> file.DeleteFileRequest
+	6,  // 5: file.FileService.ListFiles:input_type -> file.ListFilesRequest
+	9,  // 6: file.FileService.ListSharedFiles:input_type -> file.ListSharedFilesRequest
+	1,  // 7: file.FileService.UploadFile:output_type -> file.UploadResponse
+	3,  // 8: file.FileService.GetFile:output_type -> file.GetFileResponse
+	5,  // 9: file.FileService.DeleteFile:output_type -> file.DeleteFileResponse
+	8,  // 10: file.FileService.ListFiles:output_type -> file.ListFilesResponse
+	11, // 11: file.FileService.ListSharedFiles:output_type -> file.ListSharedFilesResponse
+	7,  // [7:12] is the sub-list for method output_type
+	2,  // [2:7] is the sub-list for method input_type
+	2,  // [2:2] is the sub-list for extension type_name
+	2,  // [2:2] is the sub-list for extension extendee
+	0,  // [0:2] is the sub-list for field type_name
 }
 
 func init() { file_proto_file_file_proto_init() }
@@ -699,7 +928,7 @@ func file_proto_file_file_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_proto_file_file_proto_rawDesc), len(file_proto_file_file_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   9,
+			NumMessages:   12,
 			NumExtensions: 0,
 			NumServices:   1,
 		},
