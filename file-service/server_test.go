@@ -366,3 +366,76 @@ func TestUploadFile_Case4_Created(t *testing.T) {
 		t.Errorf("expected version 1, got %d", resp.Version)
 	}
 }
+
+func TestUploadFile_Conflict_BasedOnOutdated(t *testing.T) {
+	db, mock, _ := sqlmock.New()
+	defer db.Close()
+
+	// Дедуп не находит
+	mock.ExpectQuery("SELECT file_path, file_hash FROM file_versions WHERE file_hash").
+		WillReturnError(sql.ErrNoRows)
+
+	// Файл с таким именем есть
+	mock.ExpectQuery("SELECT id FROM files WHERE name").
+		WithArgs("doc.txt", "user-1").
+		WillReturnRows(sqlmock.NewRows([]string{"id"}).AddRow("file-1"))
+
+	// Текущая версия = 5
+	mock.ExpectQuery("SELECT version_num, file_hash FROM file_versions").
+		WithArgs("file-1").
+		WillReturnRows(sqlmock.NewRows([]string{"version_num", "file_hash"}).
+			AddRow(5, "old-hash"))
+
+	// Клиент основался на версии 3 — это конфликт
+	// conflict client = nil → Detect возвращает ("", nil), conflict не создаётся
+	// Без conflict-клиента поток идёт в обычный new_version
+
+	mock.ExpectQuery("INSERT INTO file_versions").
+		WillReturnRows(sqlmock.NewRows([]string{"id"}).AddRow("v6"))
+
+	server := &fileServer{db: db, storageRoot: t.TempDir(), conflict: nil}
+	resp, err := server.UploadFile(context.Background(), &pb.UploadRequest{
+		Filename:       "doc.txt",
+		Content:        []byte("my edit"),
+		UserId:         "user-1",
+		BasedOnVersion: 3, // устаревшая
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Без conflict-клиента — обычное обновление версии
+	if resp.Status != "new_version" {
+		t.Errorf("without conflict client expected new_version, got %s", resp.Status)
+	}
+}
+
+func TestUploadFile_NoConflict_BasedOnCurrent(t *testing.T) {
+	db, mock, _ := sqlmock.New()
+	defer db.Close()
+
+	mock.ExpectQuery("SELECT file_path, file_hash FROM file_versions WHERE file_hash").
+		WillReturnError(sql.ErrNoRows)
+	mock.ExpectQuery("SELECT id FROM files WHERE name").
+		WithArgs("doc.txt", "user-1").
+		WillReturnRows(sqlmock.NewRows([]string{"id"}).AddRow("file-1"))
+	mock.ExpectQuery("SELECT version_num, file_hash FROM file_versions").
+		WithArgs("file-1").
+		WillReturnRows(sqlmock.NewRows([]string{"version_num", "file_hash"}).
+			AddRow(5, "old-hash"))
+	mock.ExpectQuery("INSERT INTO file_versions").
+		WillReturnRows(sqlmock.NewRows([]string{"id"}).AddRow("v6"))
+
+	server := &fileServer{db: db, storageRoot: t.TempDir()}
+	resp, err := server.UploadFile(context.Background(), &pb.UploadRequest{
+		Filename:       "doc.txt",
+		Content:        []byte("update"),
+		UserId:         "user-1",
+		BasedOnVersion: 5, // совпадает с текущей — нет конфликта
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if resp.Status != "new_version" {
+		t.Errorf("expected new_version (no conflict), got %s", resp.Status)
+	}
+}

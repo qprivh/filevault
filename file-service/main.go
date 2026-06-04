@@ -21,12 +21,14 @@ func main() {
 	}
 
 	audit := newAuditClient(getEnv("AUDIT_SERVICE", "localhost:50054"))
-
+	conflict := newConflictClient(getEnv("CONFLICT_SERVICE", "localhost:50057"))
+	
 	grpcServer := grpc.NewServer()
 	pb.RegisterFileServiceServer(grpcServer, &fileServer{
 		db:          db,
 		storageRoot: storageRoot,
 		audit:       audit,
+		conflict:    conflict,
 	})
 	reflection.Register(grpcServer)
 

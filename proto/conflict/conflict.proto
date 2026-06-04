@@ -1,0 +1,94 @@
+syntax = "proto3";
+
+package conflict;
+
+option go_package = "filevault/proto/conflict";
+
+service ConflictService {
+    rpc DetectConflict(DetectConflictRequest)             returns (DetectConflictResponse);
+    rpc GetConflict(GetConflictRequest)                   returns (GetConflictResponse);
+    rpc ListUserConflicts(ListUserConflictsRequest)       returns (ListUserConflictsResponse);
+    rpc ListFileConflicts(ListFileConflictsRequest)       returns (ListFileConflictsResponse);
+    rpc ResolveConflict(ResolveConflictRequest)           returns (ResolveConflictResponse);
+    rpc AbandonConflict(AbandonConflictRequest)           returns (AbandonConflictResponse);
+}
+
+message Conflict {
+    string id                 = 1;
+    string file_id            = 2;
+    string user_id            = 3;
+    int32  based_on_version   = 4;
+    int32  current_version    = 5;
+    string conflicting_hash   = 6;
+    string status             = 7;   // detected | resolved | abandoned
+    string resolution         = 8;   // keep_mine | keep_theirs | merged
+    int32  resolved_version   = 9;
+    string detected_at        = 10;
+    string resolved_at        = 11;
+}
+
+// Вызывается file-service при попытке upload
+message DetectConflictRequest {
+    string file_id          = 1;
+    string user_id          = 2;
+    int32  based_on_version = 3;  // версия на которой основано редактирование
+    int32  current_version  = 4;  // что сейчас в БД
+    bytes  content          = 5;
+    string content_hash     = 6;
+}
+
+message DetectConflictResponse {
+    string conflict_id = 1;
+    bool   created     = 2;  // true если конфликт записан
+}
+
+message GetConflictRequest {
+    string conflict_id = 1;
+    string user_id     = 2;
+}
+
+message GetConflictResponse {
+    Conflict conflict          = 1;
+    bytes    conflicting_content = 2;
+}
+
+message ListUserConflictsRequest {
+    string user_id = 1;
+    string status  = 2;  // optional filter
+}
+
+message ListUserConflictsResponse {
+    repeated Conflict conflicts = 1;
+}
+
+message ListFileConflictsRequest {
+    string file_id = 1;
+    string user_id = 2;
+}
+
+message ListFileConflictsResponse {
+    repeated Conflict conflicts = 1;
+}
+
+message ResolveConflictRequest {
+    string conflict_id = 1;
+    string user_id     = 2;
+    string resolution  = 3;  // keep_mine | keep_theirs | merged
+    bytes  merged_content = 4;  // для resolution = "merged"
+}
+
+message ResolveConflictResponse {
+    bool   success         = 1;
+    int32  resolved_version = 2;
+    string message         = 3;
+}
+
+message AbandonConflictRequest {
+    string conflict_id = 1;
+    string user_id     = 2;
+}
+
+message AbandonConflictResponse {
+    bool   success = 1;
+    string message = 2;
+}
