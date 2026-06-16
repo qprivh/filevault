@@ -1,14 +1,10 @@
-import { test, expect, Page } from '@playwright/test';
-
-async function login(page: Page) {
-  await page.goto('/');
-  await page.fill('#login-email', 'nurly@test.com');
-  await page.fill('#login-password', '123456');
-  await page.click('button:has-text("Login →")');
-  await expect(page.locator('.topbar-logo')).toBeVisible({ timeout: 8000 });
-}
+import { test, expect } from '@playwright/test';
+import { ensureSeedUser, login, seedUser } from './helpers';
 
 test.describe('Validation & Edge Cases', () => {
+  test.beforeAll(async ({ request }) => {
+    await ensureSeedUser(request);
+  });
 
   test('register with empty fields shows error', async ({ page }) => {
     await page.goto('/');
@@ -22,7 +18,7 @@ test.describe('Validation & Edge Cases', () => {
     await page.goto('/');
     await page.click('button:has-text("Register")');
     await page.fill('#reg-username', 'dup' + Date.now());
-    await page.fill('#reg-email', 'nurly@test.com'); // уже существует
+    await page.fill('#reg-email', seedUser.email); // уже существует
     await page.fill('#reg-password', 'password123');
     await page.click('button:has-text("Create account")');
     await expect(page.locator('#reg-error')).toBeVisible({ timeout: 5000 });
@@ -60,6 +56,9 @@ test.describe('Validation & Edge Cases', () => {
 });
 
 test.describe('Navigation', () => {
+  test.beforeAll(async ({ request }) => {
+    await ensureSeedUser(request);
+  });
 
   test('switch between Files and Upload sections', async ({ page }) => {
     await login(page);
@@ -87,6 +86,10 @@ test.describe('Navigation', () => {
 });
 
 test.describe('File Operations Extended', () => {
+test.beforeAll(async ({ request }) => {
+  await ensureSeedUser(request);
+});
+
 test('upload multiple files sequentially', async ({ page }) => {
   await login(page);
 
@@ -165,6 +168,9 @@ test('upload with comment', async ({ page }) => {
 });
 
 test.describe('History Modal', () => {
+  test.beforeAll(async ({ request }) => {
+    await ensureSeedUser(request);
+  });
 
   test('close modal with X button', async ({ page }) => {
     await login(page);
@@ -176,16 +182,30 @@ test.describe('History Modal', () => {
 
     test('history modal shows version info', async ({ page }) => {
     await login(page);
-    await page.locator('button:has-text("History")').first().click();
-    await expect(page.locator('.modal-title')).toBeVisible();
-    const hasVersions = await page.locator('.version-item').count();
-    const hasEmpty = await page.locator('text=/No versions/i').count();
-    expect(hasVersions + hasEmpty).toBeGreaterThan(0);
+    const filename = `history_info_${Date.now()}.txt`;
+    await page.click('text=Upload');
+    await page.locator('#file-input').setInputFiles({
+      name: filename,
+      mimeType: 'text/plain',
+      buffer: Buffer.from('history info content'),
+    });
+    await page.locator('#upload-submit-btn').click();
+    await expect(page.locator('#history-modal')).toHaveClass(/open/, { timeout: 8000 });
+    await page.click('#history-modal .modal-close');
+    await page.click('text=My Files');
+    const card = page.locator('.file-card').filter({ hasText: filename });
+    await expect(card).toBeVisible({ timeout: 8000 });
+    await card.locator('button:has-text("History")').click();
+    await expect(page.locator('#modal-file-name')).toBeVisible();
+    await expect(page.locator('#history-list')).toContainText(/Version|No versions/i, { timeout: 8000 });
     });
 
 });
 
 test.describe('UI Polish', () => {
+  test.beforeAll(async ({ request }) => {
+    await ensureSeedUser(request);
+  });
 
   test('logo is visible everywhere', async ({ page }) => {
     await page.goto('/');
@@ -209,12 +229,15 @@ test.describe('UI Polish', () => {
     });
     await page.locator('#upload-submit-btn').click();
     await expect(page.locator('#history-modal')).toHaveClass(/open/, { timeout: 8000 });
-    await expect(page.locator('.modal-title')).toContainText('Upload Report');
+    await expect(page.locator('#modal-file-name')).toContainText('Upload Report');
     });
 
 });
 
 test.describe('Upload Logic — 4 Cases', () => {
+  test.beforeAll(async ({ request }) => {
+    await ensureSeedUser(request);
+  });
 
   test('Case 1: same name + same content = DUPLICATE', async ({ page }) => {
     await login(page);

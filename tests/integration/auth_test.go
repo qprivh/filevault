@@ -25,6 +25,26 @@ func authClient(t *testing.T) pb.AuthServiceClient {
 	return pb.NewAuthServiceClient(conn)
 }
 
+func createTestUser(t *testing.T) string {
+	t.Helper()
+	client := authClient(t)
+	ctx := context.Background()
+
+	ts := time.Now().UnixNano()
+	resp, err := client.Register(ctx, &pb.RegisterRequest{
+		Username: fmt.Sprintf("test_user_%d", ts),
+		Email:    fmt.Sprintf("test_user_%d@example.com", ts),
+		Password: "testpass123",
+	})
+	if err != nil {
+		t.Fatalf("failed to create integration user: %v", err)
+	}
+	if resp.UserId == "" {
+		t.Fatal("expected created integration user id")
+	}
+	return resp.UserId
+}
+
 func TestAuthFlow(t *testing.T) {
 	client := authClient(t)
 	ctx := context.Background()

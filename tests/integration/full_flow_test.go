@@ -176,7 +176,7 @@ func TestConcurrentUploads(t *testing.T) {
 	files := filepb.NewFileServiceClient(fileConn)
 	ctx := context.Background()
 
-	userID := "aa7b961d-2fbf-4609-b456-d8704183d204"
+	userID := createTestUser(t)
 
 	done := make(chan bool, 5)
 	for i := 0; i < 5; i++ {
@@ -204,6 +204,7 @@ func TestLargeFileUpload(t *testing.T) {
 	defer fileConn.Close()
 	files := filepb.NewFileServiceClient(fileConn)
 	ctx := context.Background()
+	userID := createTestUser(t)
 
 	// 1MB file
 	largeContent := make([]byte, 1024*1024)
@@ -214,7 +215,7 @@ func TestLargeFileUpload(t *testing.T) {
 	resp, err := files.UploadFile(ctx, &filepb.UploadRequest{
 		Filename: "large.bin",
 		Content:  largeContent,
-		UserId:   "aa7b961d-2fbf-4609-b456-d8704183d204",
+		UserId:   userID,
 	})
 	if err != nil {
 		t.Fatalf("large upload failed: %v", err)

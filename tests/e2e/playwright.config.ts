@@ -5,9 +5,10 @@ export default defineConfig({
   timeout: 30000,
   use: {
     baseURL: 'https://localhost',
+    channel: 'chrome',
     ignoreHTTPSErrors: true,
     screenshot: 'only-on-failure',
-    video: 'retain-on-failure',
+    video: 'off',
   },
   reporter: 'list',
 });

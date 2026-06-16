@@ -8,6 +8,7 @@ storage/
 
 # Node.js
 node_modules/
+test-results/
 tests/e2e/test-results/
 tests/e2e/playwright-report/
 tests/e2e/.last-run.json

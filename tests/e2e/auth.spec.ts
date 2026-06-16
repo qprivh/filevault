@@ -1,6 +1,10 @@
 import { test, expect } from '@playwright/test';
+import { ensureSeedUser, seedUser } from './helpers';
 
 test.describe('Auth Flow', () => {
+  test.beforeAll(async ({ request }) => {
+    await ensureSeedUser(request);
+  });
 
   test('login page loads', async ({ page }) => {
     await page.goto('/');
@@ -23,17 +27,17 @@ test.describe('Auth Flow', () => {
 
   test('login with valid credentials', async ({ page }) => {
     await page.goto('/');
-    await page.fill('#login-email', 'nurly@test.com');
-    await page.fill('#login-password', '123456');
+    await page.fill('#login-email', seedUser.email);
+    await page.fill('#login-password', seedUser.password);
     // Используем точный текст с →
     await page.click('button:has-text("Login →")');
     await expect(page.locator('.topbar-logo')).toBeVisible({ timeout: 8000 });
-    await expect(page.locator('#user-email-display')).toContainText('nurly@test.com');
+    await expect(page.locator('#user-email-display')).toContainText(seedUser.email);
   });
 
   test('show error for wrong password', async ({ page }) => {
     await page.goto('/');
-    await page.fill('#login-email', 'nurly@test.com');
+    await page.fill('#login-email', seedUser.email);
     await page.fill('#login-password', 'wrongpass');
     await page.click('button:has-text("Login →")');
     await expect(page.locator('#login-error')).toBeVisible({ timeout: 5000 });
