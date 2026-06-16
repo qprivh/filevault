@@ -35,7 +35,7 @@ test.describe('File Operations', () => {
 
     // Теперь после загрузки открывается Upload Report модалка
     await expect(page.locator('#history-modal')).toHaveClass(/open/, { timeout: 10000 });
-    await expect(page.locator('.modal-title')).toContainText('Upload Report');
+    await expect(page.locator('#history-modal .modal-title')).toContainText('Upload Report');
   });
 
   test('file appears in list after upload', async ({ page }) => {

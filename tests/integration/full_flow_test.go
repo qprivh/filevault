@@ -170,12 +170,10 @@ func TestFullUserJourney(t *testing.T) {
 func TestConcurrentUploads(t *testing.T) {
 	fileConn, _ := grpc.NewClient("localhost:50052",
 		grpc.WithTransportCredentials(insecure.NewCredentials()))
+	userID := testUser(t)
 	defer fileConn.Close()
 	files := filepb.NewFileServiceClient(fileConn)
 	ctx := context.Background()
-
-	userID := "aa7b961d-2fbf-4609-b456-d8704183d204"
-
 	done := make(chan bool, 5)
 	for i := 0; i < 5; i++ {
 		go func(n int) {
@@ -199,6 +197,7 @@ func TestConcurrentUploads(t *testing.T) {
 func TestLargeFileUpload(t *testing.T) {
 	fileConn, _ := grpc.NewClient("localhost:50052",
 		grpc.WithTransportCredentials(insecure.NewCredentials()))
+	userID := testUser(t)
 	defer fileConn.Close()
 	files := filepb.NewFileServiceClient(fileConn)
 	ctx := context.Background()
@@ -212,7 +211,7 @@ func TestLargeFileUpload(t *testing.T) {
 	resp, err := files.UploadFile(ctx, &filepb.UploadRequest{
 		Filename: "large.bin",
 		Content:  largeContent,
-		UserId:   "aa7b961d-2fbf-4609-b456-d8704183d204",
+		UserId:   userID,
 	})
 	if err != nil {
 		t.Fatalf("large upload failed: %v", err)

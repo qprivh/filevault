@@ -25,25 +25,50 @@ type fileServer struct {
 	conflict    *ConflictClient
 }
 
-// UploadFile — загрузка файла с дедупликацией по SHA-256
-// UploadFile — загрузка файла с полной логикой 4 случаев
+// UploadFile — загрузка файла с транзакционностью + 4-case логикой
 func (s *fileServer) UploadFile(ctx context.Context, req *pb.UploadRequest) (*pb.UploadResponse, error) {
 
-	// 1. Считаем хэш файла
+	// 1. Считаем хэш контента
 	hash := sha256.Sum256(req.Content)
 	fileHash := hex.EncodeToString(hash[:])
 
-	// 2. Проверяем дедупликацию — есть ли уже файл с таким хэшем
+	// Открываем транзакцию
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return nil, status.Error(codes.Internal, "failed to begin transaction")
+	}
+
+	// Трекеры для cleanup
+	var savedFilePath string
+	var fileWasSaved bool
+	var commitOK bool
+
+	defer func() {
+		if !commitOK {
+			_ = tx.Rollback()
+			if fileWasSaved {
+				_ = os.Remove(savedFilePath)
+			}
+		}
+	}()
+
+	// 2. Advisory lock на (owner, filename) — предотвращает гонку
+	lockKey := advisoryLockKey(req.UserId, req.Filename)
+	if _, err := tx.ExecContext(ctx, "SELECT pg_advisory_xact_lock($1)", lockKey); err != nil {
+		return nil, status.Error(codes.Internal, "failed to acquire lock")
+	}
+
+	// 3. Дедупликация по хэшу
 	var existingPath, existingHash string
-	hashErr := s.db.QueryRowContext(ctx,
+	hashErr := tx.QueryRowContext(ctx,
 		"SELECT file_path, file_hash FROM file_versions WHERE file_hash = $1 LIMIT 1",
 		fileHash,
 	).Scan(&existingPath, &existingHash)
 	hashExists := hashErr == nil
 
-	// 3. Ищем файл с таким именем у пользователя
+	// 4. Ищем файл с таким именем у пользователя
 	var fileID string
-	nameErr := s.db.QueryRowContext(ctx,
+	nameErr := tx.QueryRowContext(ctx,
 		`SELECT id FROM files
 		 WHERE name = $1 AND owner_id = $2 AND is_deleted = false
 		 LIMIT 1`,
@@ -51,11 +76,10 @@ func (s *fileServer) UploadFile(ctx context.Context, req *pb.UploadRequest) (*pb
 	).Scan(&fileID)
 	nameExists := nameErr == nil
 
-	// 4. Если файл с таким именем есть — проверяем его последнюю версию
 	if nameExists {
 		var lastVersion int32
 		var lastHash string
-		err := s.db.QueryRowContext(ctx,
+		err := tx.QueryRowContext(ctx,
 			`SELECT version_num, file_hash FROM file_versions
 			 WHERE file_id = $1
 			 ORDER BY version_num DESC LIMIT 1`,
@@ -67,29 +91,35 @@ func (s *fileServer) UploadFile(ctx context.Context, req *pb.UploadRequest) (*pb
 
 		// CASE 1: same name + same hash → duplicate
 		if lastHash == fileHash {
+			if err := tx.Commit(); err != nil {
+				return nil, status.Error(codes.Internal, "commit failed")
+			}
+			commitOK = true
 			s.audit.Log(req.UserId, "upload_duplicate", fileID, `{"filename":"`+req.Filename+`"}`)
 			return &pb.UploadResponse{
-				FileId:   fileID,
-				Version:  lastVersion,
-				FileHash: fileHash,
-				Status:   "duplicate",
-				Message:  "file already exists with identical content",
+				FileId: fileID, Version: lastVersion, FileHash: fileHash,
+				Status: "duplicate", Message: "file already exists with identical content",
 			}, nil
 		}
 
-		// Проверка конфликта: если клиент указал based_on_version и он устарел
+		// 0.2 — Проверка конфликта (FAIL CLOSED)
 		if req.BasedOnVersion > 0 && req.BasedOnVersion < lastVersion {
-			conflictID, _ := s.conflict.Detect(ctx, fileID, req.UserId,
+			conflictID, err := s.conflict.Detect(ctx, fileID, req.UserId,
 				req.BasedOnVersion, lastVersion, req.Content, fileHash)
+			if err != nil {
+				return nil, status.Errorf(codes.Unavailable,
+					"conflict detection unavailable: %v (refusing to upload to prevent data loss)", err)
+			}
 			if conflictID != "" {
+				if err := tx.Commit(); err != nil {
+					return nil, status.Error(codes.Internal, "commit failed")
+				}
+				commitOK = true
 				s.audit.Log(req.UserId, "upload_conflict", fileID,
 					`{"filename":"`+req.Filename+`","conflict_id":"`+conflictID+`"}`)
 				return &pb.UploadResponse{
-					FileId:     fileID,
-					Version:    lastVersion,
-					FileHash:   fileHash,
-					Status:     "conflict",
-					Message:    "conflict detected, please resolve",
+					FileId: fileID, Version: lastVersion, FileHash: fileHash,
+					Status: "conflict", Message: "conflict detected, please resolve",
 					ConflictId: conflictID,
 				}, nil
 			}
@@ -100,25 +130,32 @@ func (s *fileServer) UploadFile(ctx context.Context, req *pb.UploadRequest) (*pb
 		if err != nil {
 			return nil, status.Error(codes.Internal, "failed to save file")
 		}
+		if !hashExists {
+			savedFilePath = filePath
+			fileWasSaved = true
+		}
 
 		newVersion := lastVersion + 1
-
-		_, err = s.db.QueryContext(ctx,
+		_, err = tx.ExecContext(ctx,
 			`INSERT INTO file_versions (file_id, version_num, file_path, file_hash, size_bytes, uploaded_by, comment)
-			 VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id`,
+			 VALUES ($1, $2, $3, $4, $5, $6, $7)`,
 			fileID, newVersion, filePath, fileHash, int64(len(req.Content)),
 			req.UserId, req.Comment,
 		)
 		if err != nil {
 			return nil, status.Error(codes.Internal, "failed to create version")
 		}
-		s.audit.Log(req.UserId, "upload_new_version", fileID, `{"filename":"`+req.Filename+`","version":`+itoa(int(newVersion))+`}`)
+
+		if err := tx.Commit(); err != nil {
+			return nil, status.Error(codes.Internal, "commit failed")
+		}
+		commitOK = true
+
+		s.audit.Log(req.UserId, "upload_new_version", fileID,
+			`{"filename":"`+req.Filename+`","version":`+itoa(int(newVersion))+`}`)
 		return &pb.UploadResponse{
-			FileId:   fileID,
-			Version:  newVersion,
-			FileHash: fileHash,
-			Status:   "new_version",
-			Message:  fmt.Sprintf("uploaded as version %d", newVersion),
+			FileId: fileID, Version: newVersion, FileHash: fileHash,
+			Status: "new_version", Message: fmt.Sprintf("uploaded as version %d", newVersion),
 		}, nil
 	}
 
@@ -127,11 +164,15 @@ func (s *fileServer) UploadFile(ctx context.Context, req *pb.UploadRequest) (*pb
 	if err != nil {
 		return nil, status.Error(codes.Internal, "failed to save file")
 	}
+	if !hashExists {
+		savedFilePath = filePath
+		fileWasSaved = true
+	}
 
-	// Получаем имя оригинального файла если содержимое уже существует
+	// Имя оригинала для CASE 3
 	duplicateOf := ""
 	if hashExists {
-		s.db.QueryRowContext(ctx,
+		_ = tx.QueryRowContext(ctx,
 			`SELECT f.name FROM files f
 			 JOIN file_versions fv ON fv.file_id = f.id
 			 WHERE fv.file_hash = $1 AND f.is_deleted = false
@@ -144,7 +185,7 @@ func (s *fileServer) UploadFile(ctx context.Context, req *pb.UploadRequest) (*pb
 	if req.TeamId != "" {
 		teamID = &req.TeamId
 	}
-	err = s.db.QueryRowContext(ctx,
+	err = tx.QueryRowContext(ctx,
 		`INSERT INTO files (name, owner_id, team_id)
 		 VALUES ($1, $2, $3) RETURNING id`,
 		req.Filename, req.UserId, teamID,
@@ -153,9 +194,9 @@ func (s *fileServer) UploadFile(ctx context.Context, req *pb.UploadRequest) (*pb
 		return nil, status.Error(codes.Internal, "failed to create file record")
 	}
 
-	_, err = s.db.QueryContext(ctx,
+	_, err = tx.ExecContext(ctx,
 		`INSERT INTO file_versions (file_id, version_num, file_path, file_hash, size_bytes, uploaded_by, comment)
-		 VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id`,
+		 VALUES ($1, $2, $3, $4, $5, $6, $7)`,
 		fileID, 1, filePath, fileHash, int64(len(req.Content)),
 		req.UserId, req.Comment,
 	)
@@ -163,28 +204,39 @@ func (s *fileServer) UploadFile(ctx context.Context, req *pb.UploadRequest) (*pb
 		return nil, status.Error(codes.Internal, "failed to create version")
 	}
 
-	// CASE 3: different name + same hash → content_exists
+	if err := tx.Commit(); err != nil {
+		return nil, status.Error(codes.Internal, "commit failed")
+	}
+	commitOK = true
+
+	// CASE 3: different name + same hash
 	if hashExists {
-		s.audit.Log(req.UserId, "upload_dedup", fileID, `{"filename":"`+req.Filename+`","duplicate_of":"`+duplicateOf+`"}`)
+		s.audit.Log(req.UserId, "upload_dedup", fileID,
+			`{"filename":"`+req.Filename+`","duplicate_of":"`+duplicateOf+`"}`)
 		return &pb.UploadResponse{
-			FileId:      fileID,
-			Version:     1,
-			FileHash:    fileHash,
-			Status:      "content_exists",
-			Message:     "content identical to existing file",
+			FileId: fileID, Version: 1, FileHash: fileHash,
+			Status: "content_exists", Message: "content identical to existing file",
 			DuplicateOf: duplicateOf,
 		}, nil
 	}
 
-	// CASE 4: different name + different hash → created
+	// CASE 4: new file
 	s.audit.Log(req.UserId, "upload_created", fileID, `{"filename":"`+req.Filename+`"}`)
 	return &pb.UploadResponse{
-		FileId:   fileID,
-		Version:  1,
-		FileHash: fileHash,
-		Status:   "created",
-		Message:  "new file uploaded",
+		FileId: fileID, Version: 1, FileHash: fileHash,
+		Status: "created", Message: "new file uploaded",
 	}, nil
+}
+
+// advisoryLockKey — детерминированный int64 ключ для pg_advisory_xact_lock
+func advisoryLockKey(userID, filename string) int64 {
+	h := sha256.Sum256([]byte(userID + "::" + filename))
+	// Берём первые 8 байт и интерпретируем как int64
+	var k int64
+	for i := 0; i < 8; i++ {
+		k = (k << 8) | int64(h[i])
+	}
+	return k
 }
 
 // resolveFilePath — определяет путь для файла с учётом дедупликации

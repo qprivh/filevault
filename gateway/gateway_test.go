@@ -13,9 +13,12 @@ import (
 
 func newGateway() *Gateway {
 	return &Gateway{
-		authClient:    &mockAuthClient{},
-		fileClient:    &mockFileClient{},
-		versionClient: &mockVersionClient{},
+		authClient:       &mockAuthClient{},
+		fileClient:       &mockFileClient{},
+		versionClient:    &mockVersionClient{},
+		teamClient:       &mockTeamClient{},
+		permissionClient: &mockPermissionClient{},
+		conflictClient:   &mockConflictClient{},
 	}
 }
 
@@ -112,9 +115,12 @@ func TestAuthMiddleware_NoToken(t *testing.T) {
 
 func TestAuthMiddleware_InvalidToken(t *testing.T) {
 	gw := &Gateway{
-		authClient:    &mockAuthClient{invalid: true},
-		fileClient:    &mockFileClient{},
-		versionClient: &mockVersionClient{},
+		authClient:       &mockAuthClient{invalid: true},
+		fileClient:       &mockFileClient{},
+		versionClient:    &mockVersionClient{},
+		teamClient:       &mockTeamClient{},
+		permissionClient: &mockPermissionClient{},
+		conflictClient:   &mockConflictClient{},
 	}
 	req := httptest.NewRequest("GET", "/api/files/some-id", nil)
 	req.Header.Set("Authorization", "Bearer bad-token")
@@ -193,9 +199,12 @@ func TestGetFile_Success(t *testing.T) {
 
 func TestGetFile_NotFound(t *testing.T) {
 	gw := &Gateway{
-		authClient:    &mockAuthClient{},
-		fileClient:    &mockFileClient{notFound: true},
-		versionClient: &mockVersionClient{},
+		authClient:       &mockAuthClient{},
+		fileClient:       &mockFileClient{notFound: true},
+		versionClient:    &mockVersionClient{},
+		teamClient:       &mockTeamClient{},
+		permissionClient: &mockPermissionClient{},
+		conflictClient:   &mockConflictClient{},
 	}
 	req := httptest.NewRequest("GET", "/api/files/nonexistent", nil)
 	req.Header.Set("Authorization", "Bearer valid-token")

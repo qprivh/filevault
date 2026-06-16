@@ -24,6 +24,7 @@ func versionClient(t *testing.T) versionpb.VersionServiceClient {
 
 func TestGetHistory(t *testing.T) {
 	fClient := fileClient(t)
+	userID := testUser(t)
 	vClient := versionClient(t)
 	ctx := context.Background()
 
@@ -31,7 +32,7 @@ func TestGetHistory(t *testing.T) {
 	upload1, err := fClient.UploadFile(ctx, &filepb.UploadRequest{
 		Filename: "versioned.txt",
 		Content:  []byte("version 1 content"),
-		UserId:   "aa7b961d-2fbf-4609-b456-d8704183d204",
+		UserId:   userID,
 		Comment:  "initial version",
 	})
 	if err != nil {
@@ -41,7 +42,7 @@ func TestGetHistory(t *testing.T) {
 	_, err = fClient.UploadFile(ctx, &filepb.UploadRequest{
 		Filename: "versioned.txt",
 		Content:  []byte("version 2 content"),
-		UserId:   "aa7b961d-2fbf-4609-b456-d8704183d204",
+		UserId:   userID,
 		Comment:  "second version",
 	})
 	if err != nil {
@@ -51,7 +52,7 @@ func TestGetHistory(t *testing.T) {
 	// Получаем историю
 	histResp, err := vClient.GetHistory(ctx, &versionpb.GetHistoryRequest{
 		FileId: upload1.FileId,
-		UserId: "aa7b961d-2fbf-4609-b456-d8704183d204",
+		UserId: userID,
 	})
 	if err != nil {
 		t.Fatalf("GetHistory failed: %v", err)
@@ -64,6 +65,7 @@ func TestGetHistory(t *testing.T) {
 
 func TestRevertToVersion(t *testing.T) {
 	fClient := fileClient(t)
+	userID := testUser(t)
 	vClient := versionClient(t)
 	ctx := context.Background()
 
@@ -71,7 +73,7 @@ func TestRevertToVersion(t *testing.T) {
 	upload, err := fClient.UploadFile(ctx, &filepb.UploadRequest{
 		Filename: "revert_test.txt",
 		Content:  []byte("original content"),
-		UserId:   "aa7b961d-2fbf-4609-b456-d8704183d204",
+		UserId:   userID,
 		Comment:  "original",
 	})
 	if err != nil {
@@ -82,7 +84,7 @@ func TestRevertToVersion(t *testing.T) {
 	revertResp, err := vClient.RevertToVersion(ctx, &versionpb.RevertRequest{
 		FileId:     upload.FileId,
 		VersionNum: 1,
-		UserId:     "aa7b961d-2fbf-4609-b456-d8704183d204",
+		UserId:     userID,
 	})
 	if err != nil {
 		t.Fatalf("RevertToVersion failed: %v", err)
