@@ -206,47 +206,47 @@ AbandonConflict(conflict_id, user_id)           → success
 
 ### Auth
 ```
-POST   /api/auth/register              → 201 user_id
-POST   /api/auth/login                 → 200 tokens
+POST   /api/v1/auth/register           → 201 user_id
+POST   /api/v1/auth/login              → 200 tokens
 ```
 
 ### Files
 ```
-POST   /api/files/upload               → 201 file info + upload status
-GET    /api/files/                     → 200 []file
-GET    /api/files/{id}                 → 200 raw content
-DELETE /api/files/{id}                 → 200 success
-GET    /api/files/{id}/history         → 200 []version
-POST   /api/files/{id}/revert          → 200 new_version
+POST   /api/v1/files/upload            → 201 file info + upload status
+GET    /api/v1/files/                  → 200 []file
+GET    /api/v1/files/{id}              → 200 raw content
+DELETE /api/v1/files/{id}              → 200 success
+GET    /api/v1/files/{id}/history      → 200 []version
+POST   /api/v1/files/{id}/revert       → 200 new_version
 ```
 
 ### Teams
 ```
-POST   /api/teams                              → 201 team
-GET    /api/teams                              → 200 []team (user's)
-GET    /api/teams/{id}                         → 200 team
-GET    /api/teams/{id}/members                 → 200 []member
-POST   /api/teams/{id}/members                 → 200 success
-DELETE /api/teams/{id}/members/{userId}        → 200 success
-PUT    /api/teams/{id}/members/{userId}/role   → 200 success
+POST   /api/v1/teams                           → 201 team
+GET    /api/v1/teams                           → 200 []team (user's)
+GET    /api/v1/teams/{id}                      → 200 team
+GET    /api/v1/teams/{id}/members              → 200 []member
+POST   /api/v1/teams/{id}/members              → 200 success
+DELETE /api/v1/teams/{id}/members/{userId}     → 200 success
+PUT    /api/v1/teams/{id}/members/{userId}/role → 200 success
 ```
 ### Permissions
 ```
-POST   /api/permissions                        → 201 permission_id
-GET    /api/permissions/me                     → 200 []my permissions
-GET    /api/permissions/resource/{id}          → 200 []who has access
-GET    /api/permissions/check?resource=&action= → 200 { allowed }
-PUT    /api/permissions                        → 200 success
-DELETE /api/permissions?user=&resource=        → 200 success
+POST   /api/v1/permissions                     → 201 permission_id
+GET    /api/v1/permissions/me                  → 200 []my permissions
+GET    /api/v1/permissions/resource/{id}       → 200 []who has access
+GET    /api/v1/permissions/check?resource=&action= → 200 { allowed }
+PUT    /api/v1/permissions                     → 200 success
+DELETE /api/v1/permissions?user=&resource=     → 200 success
 ```
 ### Conflicts
 ```
-GET  /api/conflicts                            → 200 []my conflicts
-GET  /api/conflicts?status=detected            → 200 filtered
-GET  /api/conflicts/{id}                       → 200 conflict + content
-GET  /api/conflicts/file/{fileId}              → 200 []file conflicts
-POST /api/conflicts/{id}/resolve               → 200 success
-POST /api/conflicts/{id}/abandon               → 200 success
+GET  /api/v1/conflicts                         → 200 []my conflicts
+GET  /api/v1/conflicts?status=detected         → 200 filtered
+GET  /api/v1/conflicts/{id}                    → 200 conflict + content
+GET  /api/v1/conflicts/file/{fileId}           → 200 []file conflicts
+POST /api/v1/conflicts/{id}/resolve            → 200 success
+POST /api/v1/conflicts/{id}/abandon            → 200 success
 ```
 
 ---
@@ -307,5 +307,13 @@ Unavailable         → 503
 - [x] Permission enforcement across services
 - [x] Conflict resolution creates file versions
 - [x] Database schema auto-init in Docker
+- [x] REST API versioning under /api/v1
+- [x] gRPC retry/backoff for transient internal service failures
+- [x] Optional internal gRPC mTLS mode via docker-compose.tls.yml
+- [x] Horizontal scaling overlay with Docker DNS + gRPC round_robin
+- [x] CI workflows for Go tests, Compose config, and E2E
+- [x] Kubernetes manifest bundle
+- [x] Streaming uploads for large files
+- [x] Release management procedure (`RELEASE.md`)
 - [ ] Final architecture diagrams (Mermaid)
 - [ ] v1.0.0 release tag

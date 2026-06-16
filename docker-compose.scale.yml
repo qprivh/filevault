@@ -1,0 +1,56 @@
+services:
+  auth-service:
+    ports: !override []
+    expose:
+      - "50051"
+    deploy:
+      replicas: 2
+
+  file-service:
+    ports: !override []
+    expose:
+      - "50052"
+    deploy:
+      replicas: 2
+
+  version-service:
+    ports: !override []
+    expose:
+      - "50053"
+    deploy:
+      replicas: 2
+
+  audit-service:
+    ports: !override []
+    expose:
+      - "50054"
+    deploy:
+      replicas: 2
+
+  team-service:
+    ports: !override []
+    expose:
+      - "50055"
+    deploy:
+      replicas: 2
+
+  permission-service:
+    ports: !override []
+    expose:
+      - "50056"
+    deploy:
+      replicas: 2
+
+  conflict-service:
+    ports: !override []
+    expose:
+      - "50057"
+    deploy:
+      replicas: 2
+
+  gateway:
+    ports: !override []
+    expose:
+      - "8080"
+    deploy:
+      replicas: 2

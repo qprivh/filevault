@@ -44,13 +44,13 @@ We follow the [Git Flow](https://nvie.com/posts/a-successful-git-branching-model
    - Reference to related issue/task
    - Confirmation that `go test ./...` passes
 
-5. **Release** — when `develop` is stable:
+5. **Release** — when `develop` is stable, follow `RELEASE.md`:
    ```bash
-   git checkout -b release/1.0.0 develop
-   # test, fix, then merge to main AND develop
-   git checkout main && git merge release/1.0.0
-   git tag -a v1.0.0 -m "Release 1.0.0"
-   git checkout develop && git merge release/1.0.0
+   git checkout -b release/0.6.0 develop
+   # verify tests, update CHANGELOG version section
+   git checkout main && git merge --no-ff release/0.6.0
+   git tag -a v0.6.0 -m "Release 0.6.0"
+   git checkout develop && git merge --no-ff release/0.6.0
    ```
 
 6. **Hotfix** — urgent fix from `main`:

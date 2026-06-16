@@ -6,6 +6,7 @@ option go_package = "filevault/proto/file";
 
 service FileService {
     rpc UploadFile(UploadRequest)       returns (UploadResponse);
+    rpc UploadFileStream(stream UploadChunk) returns (UploadResponse);
     rpc GetFile(GetFileRequest)         returns (GetFileResponse);
     rpc DeleteFile(DeleteFileRequest)   returns (DeleteFileResponse);
     rpc ListFiles(ListFilesRequest)     returns (ListFilesResponse);
@@ -19,6 +20,21 @@ message UploadRequest {
     string team_id   = 4;
     string comment   = 5;
     int32 based_on_version = 6; 
+}
+
+message UploadChunk {
+    oneof payload {
+        UploadMetadata metadata = 1;
+        bytes chunk = 2;
+    }
+}
+
+message UploadMetadata {
+    string filename = 1;
+    string user_id = 2;
+    string team_id = 3;
+    string comment = 4;
+    int32 based_on_version = 5;
 }
 
 message UploadResponse {

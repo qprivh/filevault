@@ -1,0 +1,446 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: filevault
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: filevault-secrets
+  namespace: filevault
+type: Opaque
+stringData:
+  DB_USER: postgres
+  DB_PASSWORD: postgres
+  JWT_SECRET: change-me-in-production
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: filevault-config
+  namespace: filevault
+data:
+  DB_HOST: postgres
+  DB_PORT: "5432"
+  DB_NAME: filevault
+  GRPC_TLS_ENABLED: "false"
+  AUTH_SERVICE: dns:///auth-service.filevault.svc.cluster.local:50051
+  FILE_SERVICE: dns:///file-service.filevault.svc.cluster.local:50052
+  VERSION_SERVICE: dns:///version-service.filevault.svc.cluster.local:50053
+  AUDIT_SERVICE: dns:///audit-service.filevault.svc.cluster.local:50054
+  TEAM_SERVICE: dns:///team-service.filevault.svc.cluster.local:50055
+  PERMISSION_SERVICE: dns:///permission-service.filevault.svc.cluster.local:50056
+  CONFLICT_SERVICE: dns:///conflict-service.filevault.svc.cluster.local:50057
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: postgres-data
+  namespace: filevault
+spec:
+  accessModes: ["ReadWriteOnce"]
+  resources:
+    requests:
+      storage: 5Gi
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: files-storage
+  namespace: filevault
+spec:
+  accessModes: ["ReadWriteMany"]
+  resources:
+    requests:
+      storage: 10Gi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: postgres
+  namespace: filevault
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app: postgres }
+  template:
+    metadata:
+      labels: { app: postgres }
+    spec:
+      containers:
+        - name: postgres
+          image: postgres:16-alpine
+          ports:
+            - containerPort: 5432
+          env:
+            - name: POSTGRES_DB
+              valueFrom: { configMapKeyRef: { name: filevault-config, key: DB_NAME } }
+            - name: POSTGRES_USER
+              valueFrom: { secretKeyRef: { name: filevault-secrets, key: DB_USER } }
+            - name: POSTGRES_PASSWORD
+              valueFrom: { secretKeyRef: { name: filevault-secrets, key: DB_PASSWORD } }
+          volumeMounts:
+            - name: data
+              mountPath: /var/lib/postgresql/data
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: postgres-data
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: postgres
+  namespace: filevault
+spec:
+  selector: { app: postgres }
+  ports:
+    - port: 5432
+      targetPort: 5432
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: audit-service
+  namespace: filevault
+spec:
+  replicas: 2
+  selector:
+    matchLabels: { app: audit-service }
+  template:
+    metadata:
+      labels: { app: audit-service }
+    spec:
+      containers:
+        - name: audit-service
+          image: filevault/audit-service:latest
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 50054
+          envFrom:
+            - configMapRef: { name: filevault-config }
+            - secretRef: { name: filevault-secrets }
+          env:
+            - { name: GRPC_PORT, value: "50054" }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: audit-service
+  namespace: filevault
+spec:
+  clusterIP: None
+  selector: { app: audit-service }
+  ports:
+    - port: 50054
+      targetPort: 50054
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: auth-service
+  namespace: filevault
+spec:
+  replicas: 2
+  selector:
+    matchLabels: { app: auth-service }
+  template:
+    metadata:
+      labels: { app: auth-service }
+    spec:
+      containers:
+        - name: auth-service
+          image: filevault/auth-service:latest
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 50051
+          envFrom:
+            - configMapRef: { name: filevault-config }
+            - secretRef: { name: filevault-secrets }
+          env:
+            - { name: GRPC_PORT, value: "50051" }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: auth-service
+  namespace: filevault
+spec:
+  clusterIP: None
+  selector: { app: auth-service }
+  ports:
+    - port: 50051
+      targetPort: 50051
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: file-service
+  namespace: filevault
+spec:
+  replicas: 2
+  selector:
+    matchLabels: { app: file-service }
+  template:
+    metadata:
+      labels: { app: file-service }
+    spec:
+      containers:
+        - name: file-service
+          image: filevault/file-service:latest
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 50052
+          envFrom:
+            - configMapRef: { name: filevault-config }
+            - secretRef: { name: filevault-secrets }
+          env:
+            - { name: GRPC_PORT, value: "50052" }
+            - { name: STORAGE_ROOT, value: /app/storage }
+          volumeMounts:
+            - name: files-storage
+              mountPath: /app/storage
+      volumes:
+        - name: files-storage
+          persistentVolumeClaim:
+            claimName: files-storage
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: file-service
+  namespace: filevault
+spec:
+  clusterIP: None
+  selector: { app: file-service }
+  ports:
+    - port: 50052
+      targetPort: 50052
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: version-service
+  namespace: filevault
+spec:
+  replicas: 2
+  selector:
+    matchLabels: { app: version-service }
+  template:
+    metadata:
+      labels: { app: version-service }
+    spec:
+      containers:
+        - name: version-service
+          image: filevault/version-service:latest
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 50053
+          envFrom:
+            - configMapRef: { name: filevault-config }
+            - secretRef: { name: filevault-secrets }
+          env:
+            - { name: GRPC_PORT, value: "50053" }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: version-service
+  namespace: filevault
+spec:
+  clusterIP: None
+  selector: { app: version-service }
+  ports:
+    - port: 50053
+      targetPort: 50053
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: team-service
+  namespace: filevault
+spec:
+  replicas: 2
+  selector:
+    matchLabels: { app: team-service }
+  template:
+    metadata:
+      labels: { app: team-service }
+    spec:
+      containers:
+        - name: team-service
+          image: filevault/team-service:latest
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 50055
+          envFrom:
+            - configMapRef: { name: filevault-config }
+            - secretRef: { name: filevault-secrets }
+          env:
+            - { name: GRPC_PORT, value: "50055" }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: team-service
+  namespace: filevault
+spec:
+  clusterIP: None
+  selector: { app: team-service }
+  ports:
+    - port: 50055
+      targetPort: 50055
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: permission-service
+  namespace: filevault
+spec:
+  replicas: 2
+  selector:
+    matchLabels: { app: permission-service }
+  template:
+    metadata:
+      labels: { app: permission-service }
+    spec:
+      containers:
+        - name: permission-service
+          image: filevault/permission-service:latest
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 50056
+          envFrom:
+            - configMapRef: { name: filevault-config }
+            - secretRef: { name: filevault-secrets }
+          env:
+            - { name: GRPC_PORT, value: "50056" }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: permission-service
+  namespace: filevault
+spec:
+  clusterIP: None
+  selector: { app: permission-service }
+  ports:
+    - port: 50056
+      targetPort: 50056
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: conflict-service
+  namespace: filevault
+spec:
+  replicas: 2
+  selector:
+    matchLabels: { app: conflict-service }
+  template:
+    metadata:
+      labels: { app: conflict-service }
+    spec:
+      containers:
+        - name: conflict-service
+          image: filevault/conflict-service:latest
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 50057
+          envFrom:
+            - configMapRef: { name: filevault-config }
+            - secretRef: { name: filevault-secrets }
+          env:
+            - { name: GRPC_PORT, value: "50057" }
+            - { name: STORAGE_ROOT, value: /app/storage }
+          volumeMounts:
+            - name: files-storage
+              mountPath: /app/storage
+      volumes:
+        - name: files-storage
+          persistentVolumeClaim:
+            claimName: files-storage
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: conflict-service
+  namespace: filevault
+spec:
+  clusterIP: None
+  selector: { app: conflict-service }
+  ports:
+    - port: 50057
+      targetPort: 50057
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: gateway
+  namespace: filevault
+spec:
+  replicas: 2
+  selector:
+    matchLabels: { app: gateway }
+  template:
+    metadata:
+      labels: { app: gateway }
+    spec:
+      containers:
+        - name: gateway
+          image: filevault/gateway:latest
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 8080
+          envFrom:
+            - configMapRef: { name: filevault-config }
+          env:
+            - { name: PORT, value: "8080" }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: gateway
+  namespace: filevault
+spec:
+  selector: { app: gateway }
+  ports:
+    - port: 8080
+      targetPort: 8080
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: nginx
+  namespace: filevault
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app: nginx }
+  template:
+    metadata:
+      labels: { app: nginx }
+    spec:
+      containers:
+        - name: nginx
+          image: filevault/nginx:latest
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 80
+            - containerPort: 443
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: nginx
+  namespace: filevault
+spec:
+  type: LoadBalancer
+  selector: { app: nginx }
+  ports:
+    - name: http
+      port: 80
+      targetPort: 80
+    - name: https
+      port: 443
+      targetPort: 443

@@ -7,12 +7,12 @@ async function createUser(prefix: string) {
   const email = `${prefix}_${Date.now()}_${Math.random().toString(36).slice(2,6)}@test.com`;
   const username = `${prefix}_${Date.now()}_${Math.random().toString(36).slice(2,6)}`;
 
-  const regRes = await ctx.post(`${BASE_URL}/api/auth/register`, {
+  const regRes = await ctx.post(`${BASE_URL}/api/v1/auth/register`, {
     data: { username, email, password: 'pass123' }
   });
   const regData = await regRes.json();
 
-  const loginRes = await ctx.post(`${BASE_URL}/api/auth/login`, {
+  const loginRes = await ctx.post(`${BASE_URL}/api/v1/auth/login`, {
     data: { email, password: 'pass123' }
   });
   const loginData = await loginRes.json();
@@ -27,7 +27,7 @@ async function uploadFile(user: any, content: string, name: string, basedOn?: nu
   if (basedOn !== undefined) {
     multipart.based_on_version = String(basedOn);
   }
-  const res = await user.ctx.post(`${BASE_URL}/api/files/upload`, {
+  const res = await user.ctx.post(`${BASE_URL}/api/v1/files/upload`, {
     headers: { Authorization: `Bearer ${user.token}` },
     multipart
   });
@@ -86,7 +86,7 @@ test.describe('Conflict API', () => {
     await uploadFile(user, 'v2', filename);
     await uploadFile(user, 'my edit', filename, 1); // создаст конфликт
 
-    const res = await user.ctx.get(`${BASE_URL}/api/conflicts`, {
+    const res = await user.ctx.get(`${BASE_URL}/api/v1/conflicts`, {
       headers: { Authorization: `Bearer ${user.token}` }
     });
     expect(res.status()).toBe(200);
@@ -103,7 +103,7 @@ test.describe('Conflict API', () => {
     const conflictRes = await uploadFile(user, 'mine', filename, 1);
     const conflictId = conflictRes.body.conflict_id;
 
-    const res = await user.ctx.get(`${BASE_URL}/api/conflicts/${conflictId}`, {
+    const res = await user.ctx.get(`${BASE_URL}/api/v1/conflicts/${conflictId}`, {
       headers: { Authorization: `Bearer ${user.token}` }
     });
     expect(res.status()).toBe(200);
@@ -121,7 +121,7 @@ test.describe('Conflict API', () => {
     const conflictRes = await uploadFile(user, 'my version', filename, 1);
     const conflictId = conflictRes.body.conflict_id;
 
-    const resolveRes = await user.ctx.post(`${BASE_URL}/api/conflicts/${conflictId}/resolve`, {
+    const resolveRes = await user.ctx.post(`${BASE_URL}/api/v1/conflicts/${conflictId}/resolve`, {
       headers: { Authorization: `Bearer ${user.token}` },
       data: { resolution: 'keep_mine' }
     });
@@ -130,7 +130,7 @@ test.describe('Conflict API', () => {
     expect(body.success).toBe(true);
 
     // Проверим что статус сменился
-    const getRes = await user.ctx.get(`${BASE_URL}/api/conflicts/${conflictId}`, {
+    const getRes = await user.ctx.get(`${BASE_URL}/api/v1/conflicts/${conflictId}`, {
       headers: { Authorization: `Bearer ${user.token}` }
     });
     const data = await getRes.json();
@@ -147,7 +147,7 @@ test.describe('Conflict API', () => {
     const conflictRes = await uploadFile(user, 'my edit', filename, 1);
     const conflictId = conflictRes.body.conflict_id;
 
-    const resolveRes = await user.ctx.post(`${BASE_URL}/api/conflicts/${conflictId}/resolve`, {
+    const resolveRes = await user.ctx.post(`${BASE_URL}/api/v1/conflicts/${conflictId}/resolve`, {
       headers: { Authorization: `Bearer ${user.token}` },
       data: { resolution: 'merged', merged_content: 'combined content' }
     });
@@ -163,7 +163,7 @@ test.describe('Conflict API', () => {
     const conflictRes = await uploadFile(user, 'mine', filename, 1);
     const conflictId = conflictRes.body.conflict_id;
 
-    const resolveRes = await user.ctx.post(`${BASE_URL}/api/conflicts/${conflictId}/resolve`, {
+    const resolveRes = await user.ctx.post(`${BASE_URL}/api/v1/conflicts/${conflictId}/resolve`, {
       headers: { Authorization: `Bearer ${user.token}` },
       data: { resolution: 'merged' } // нет merged_content
     });
@@ -179,12 +179,12 @@ test.describe('Conflict API', () => {
     const conflictRes = await uploadFile(user, 'mine', filename, 1);
     const conflictId = conflictRes.body.conflict_id;
 
-    const res = await user.ctx.post(`${BASE_URL}/api/conflicts/${conflictId}/abandon`, {
+    const res = await user.ctx.post(`${BASE_URL}/api/v1/conflicts/${conflictId}/abandon`, {
       headers: { Authorization: `Bearer ${user.token}` }
     });
     expect(res.status()).toBe(200);
 
-    const getRes = await user.ctx.get(`${BASE_URL}/api/conflicts/${conflictId}`, {
+    const getRes = await user.ctx.get(`${BASE_URL}/api/v1/conflicts/${conflictId}`, {
       headers: { Authorization: `Bearer ${user.token}` }
     });
     const data = await getRes.json();
@@ -200,7 +200,7 @@ test.describe('Conflict API', () => {
     const conflictRes = await uploadFile(user, 'mine', filename, 1);
     const conflictId = conflictRes.body.conflict_id;
 
-    const res = await user.ctx.post(`${BASE_URL}/api/conflicts/${conflictId}/resolve`, {
+    const res = await user.ctx.post(`${BASE_URL}/api/v1/conflicts/${conflictId}/resolve`, {
       headers: { Authorization: `Bearer ${user.token}` },
       data: { resolution: 'fight' }
     });

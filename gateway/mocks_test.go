@@ -9,6 +9,7 @@ import (
 
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/metadata"
 	"google.golang.org/grpc/status"
 )
 
@@ -43,6 +44,23 @@ type mockFileClient struct {
 
 func (m *mockFileClient) UploadFile(ctx context.Context, in *filepb.UploadRequest, opts ...grpc.CallOption) (*filepb.UploadResponse, error) {
 	return &filepb.UploadResponse{FileId: "mock-file-id", Version: 1}, nil
+}
+
+func (m *mockFileClient) UploadFileStream(ctx context.Context, opts ...grpc.CallOption) (grpc.ClientStreamingClient[filepb.UploadChunk, filepb.UploadResponse], error) {
+	return &mockUploadFileStream{}, nil
+}
+
+type mockUploadFileStream struct{}
+
+func (m *mockUploadFileStream) Send(*filepb.UploadChunk) error { return nil }
+func (m *mockUploadFileStream) CloseSend() error               { return nil }
+func (m *mockUploadFileStream) Context() context.Context       { return context.Background() }
+func (m *mockUploadFileStream) Header() (metadata.MD, error)   { return nil, nil }
+func (m *mockUploadFileStream) Trailer() metadata.MD           { return nil }
+func (m *mockUploadFileStream) SendMsg(any) error              { return nil }
+func (m *mockUploadFileStream) RecvMsg(any) error              { return nil }
+func (m *mockUploadFileStream) CloseAndRecv() (*filepb.UploadResponse, error) {
+	return &filepb.UploadResponse{FileId: "mock-file-id", Version: 1, Status: "created"}, nil
 }
 
 func (m *mockFileClient) GetFile(ctx context.Context, in *filepb.GetFileRequest, opts ...grpc.CallOption) (*filepb.GetFileResponse, error) {

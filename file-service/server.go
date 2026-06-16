@@ -26,8 +26,11 @@ type fileServer struct {
 }
 
 // UploadFile — загрузка файла с дедупликацией по SHA-256
-// UploadFile — загрузка файла с полной логикой 4 случаев
 func (s *fileServer) UploadFile(ctx context.Context, req *pb.UploadRequest) (*pb.UploadResponse, error) {
+	return s.processUpload(ctx, req)
+}
+
+func (s *fileServer) processUpload(ctx context.Context, req *pb.UploadRequest) (*pb.UploadResponse, error) {
 
 	// 1. Считаем хэш файла
 	hash := sha256.Sum256(req.Content)

@@ -5,6 +5,8 @@ test.bat
 test_client.go
 .env
 storage/
+certs/
+.bin/
 
 # Node.js
 node_modules/

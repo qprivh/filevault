@@ -6,11 +6,23 @@ versioning follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+- Versioned REST API contract under `/api/v1/...`.
+- Deprecated legacy `/api/...` alias with `Deprecation` and successor-version headers.
+- Shared gRPC unary client retry/backoff interceptor for transient internal service failures.
+- Optional internal gRPC mTLS mode with Docker Compose TLS overlay and certificate generation script.
+- Horizontal scaling overlay with Docker DNS service discovery and gRPC round_robin load balancing.
+- CI workflows for Gitea and GitHub Actions covering Go tests, Compose validation, and Playwright E2E.
+- Kubernetes manifest bundle with namespace, services, deployments, PVCs, and LoadBalancer entrypoint.
+- gRPC client streaming upload path (`UploadFileStream`) for large files, used by gateway uploads.
+- `buf`/`scripts/generate-proto.sh` workflow for protobuf regeneration.
+- `RELEASE.md` with semantic versioning and release checklist.
+
 ## [0.5.0] — 2026-06-16
 
 ### Added
 - `CompareVersions` RPC with SHA-256 hash and metadata diff
-- REST endpoint `GET /api/files/{id}/compare?version_a=&version_b=`
+- REST endpoint `GET /api/v1/files/{id}/compare?version_a=&version_b=`
 - Permission checks in file-service (GetFile, DeleteFile) and version-service (GetHistory, Revert)
 - Conflict resolution now creates a real file version on `keep_mine` / `merged`
 - Immutable audit_logs enforced via PostgreSQL rules

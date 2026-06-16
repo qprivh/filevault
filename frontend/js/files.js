@@ -8,7 +8,7 @@ async function loadFiles() {
   const empty = document.getElementById('empty-state');
   grid.innerHTML = '<div style="color:var(--muted);font-family:var(--mono);font-size:13px;padding:20px">Loading...</div>';
   try {
-    const res = await fetch('/api/files/', {
+    const res = await fetch(API_BASE + '/files/', {
       headers: { 'Authorization': 'Bearer ' + getToken() }
     });
     if (res.status === 401) { logout(); return; }
@@ -92,7 +92,7 @@ async function uploadAllFiles() {
     form.append('file', file);
     form.append('comment', comment);
     try {
-      const res = await fetch('/api/files/upload', {
+      const res = await fetch(API_BASE + '/files/upload', {
         method: 'POST',
         headers: { 'Authorization': 'Bearer ' + getToken() },
         body: form
@@ -187,7 +187,7 @@ function showUploadReport(results) {
 async function deleteFile(fileId) {
   if (!confirm('Delete this file?')) return;
   try {
-    const res = await fetch('/api/files/' + fileId, {
+    const res = await fetch(API_BASE + '/files/' + fileId, {
       method: 'DELETE',
       headers: { 'Authorization': 'Bearer ' + getToken() }
     });
@@ -199,7 +199,7 @@ async function deleteFile(fileId) {
 // ── DOWNLOAD ──
 async function downloadFile(fileId, filename) {
   try {
-    const res = await fetch('/api/files/' + fileId, {
+    const res = await fetch(API_BASE + '/files/' + fileId, {
       headers: { 'Authorization': 'Bearer ' + getToken() }
     });
     const data = await res.json();
@@ -219,7 +219,7 @@ async function showHistory(fileId, filename) {
   document.getElementById('history-list').innerHTML = '<div style="color:var(--muted);font-family:var(--mono);font-size:13px">Loading...</div>';
   document.getElementById('history-modal').classList.add('open');
   try {
-    const res = await fetch('/api/files/' + fileId + '/history', {
+    const res = await fetch(API_BASE + '/files/' + fileId + '/history', {
       headers: { 'Authorization': 'Bearer ' + getToken() }
     });
     const data = await res.json();
@@ -246,7 +246,7 @@ async function showHistory(fileId, filename) {
 async function revertFile(versionNum) {
   if (!confirm(`Revert to version ${versionNum}?`)) return;
   try {
-    const res = await fetch('/api/files/' + currentFileId + '/revert', {
+    const res = await fetch(API_BASE + '/files/' + currentFileId + '/revert', {
       method: 'POST',
       headers: { 'Authorization': 'Bearer ' + getToken(), 'Content-Type': 'application/json' },
       body: JSON.stringify({ version_num: versionNum })

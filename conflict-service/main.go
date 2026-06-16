@@ -5,6 +5,7 @@ import (
 	"net"
 	"os"
 
+	"filevault/internal/grpcutil"
 	pb "filevault/proto/conflict"
 
 	"google.golang.org/grpc"
@@ -22,7 +23,11 @@ func main() {
 		log.Fatalf("failed to create storage dir: %v", err)
 	}
 
-	grpcServer := grpc.NewServer()
+	serverOptions, err := grpcutil.ServerOptions()
+	if err != nil {
+		log.Fatalf("failed to configure gRPC server transport: %v", err)
+	}
+	grpcServer := grpc.NewServer(serverOptions...)
 	pb.RegisterConflictServiceServer(grpcServer, &conflictServer{
 		db:          db,
 		audit:       audit,
@@ -36,7 +41,7 @@ func main() {
 		log.Fatalf("failed to listen: %v", err)
 	}
 
-	log.Printf("conflict-service started on port %s", port)
+	log.Printf("conflict-service started on port %s (%s)", port, grpcutil.TLSModeDescription())
 	if err := grpcServer.Serve(lis); err != nil {
 		log.Fatalf("failed to serve: %v", err)
 	}

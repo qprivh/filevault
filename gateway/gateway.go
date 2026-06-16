@@ -19,6 +19,11 @@ import (
 	"google.golang.org/grpc/status"
 )
 
+const (
+	apiV1Prefix     = "/api/v1"
+	legacyAPIPrefix = "/api"
+)
+
 type Gateway struct {
 	authClient       authpb.AuthServiceClient
 	fileClient       filepb.FileServiceClient
@@ -31,22 +36,46 @@ type Gateway struct {
 func (gw *Gateway) setupRoutes() http.Handler {
 	mux := http.NewServeMux()
 
-	mux.HandleFunc("/api/auth/register", gw.handleRegister)
-	mux.HandleFunc("/api/auth/login", gw.handleLogin)
-	mux.HandleFunc("/api/files/upload", gw.authMiddleware(gw.handleUpload))
-	mux.HandleFunc("/api/files/", gw.authMiddleware(gw.handleFiles))
-	mux.HandleFunc("/api/teams/", gw.authMiddleware(gw.handleTeams))
-	mux.HandleFunc("/api/teams", gw.authMiddleware(gw.handleTeams))
-	mux.HandleFunc("/api/permissions/", gw.authMiddleware(gw.handlePermissions))
-	mux.HandleFunc("/api/permissions", gw.authMiddleware(gw.handlePermissions))
-	mux.HandleFunc("/api/conflicts/", gw.authMiddleware(gw.handleConflicts))
-	mux.HandleFunc("/api/conflicts", gw.authMiddleware(gw.handleConflicts))
-	mux.HandleFunc("/api/users/search", gw.authMiddleware(gw.handleSearchUsers))
+	apiMux := http.NewServeMux()
+	gw.registerAPIV1Routes(apiMux)
+
+	mux.Handle(apiV1Prefix+"/", apiMux)
+	mux.HandleFunc(legacyAPIPrefix+"/", gw.handleLegacyAPI(apiMux))
 
 	return mux
 }
 
-// handleRegister — POST /api/auth/register
+func (gw *Gateway) registerAPIV1Routes(mux *http.ServeMux) {
+	mux.HandleFunc(apiV1Prefix+"/auth/register", gw.handleRegister)
+	mux.HandleFunc(apiV1Prefix+"/auth/login", gw.handleLogin)
+	mux.HandleFunc(apiV1Prefix+"/files/upload", gw.authMiddleware(gw.handleUpload))
+	mux.HandleFunc(apiV1Prefix+"/files/", gw.authMiddleware(gw.handleFiles))
+	mux.HandleFunc(apiV1Prefix+"/teams/", gw.authMiddleware(gw.handleTeams))
+	mux.HandleFunc(apiV1Prefix+"/teams", gw.authMiddleware(gw.handleTeams))
+	mux.HandleFunc(apiV1Prefix+"/permissions/", gw.authMiddleware(gw.handlePermissions))
+	mux.HandleFunc(apiV1Prefix+"/permissions", gw.authMiddleware(gw.handlePermissions))
+	mux.HandleFunc(apiV1Prefix+"/conflicts/", gw.authMiddleware(gw.handleConflicts))
+	mux.HandleFunc(apiV1Prefix+"/conflicts", gw.authMiddleware(gw.handleConflicts))
+	mux.HandleFunc(apiV1Prefix+"/users/search", gw.authMiddleware(gw.handleSearchUsers))
+}
+
+func (gw *Gateway) handleLegacyAPI(apiMux *http.ServeMux) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasPrefix(r.URL.Path, apiV1Prefix+"/") {
+			apiMux.ServeHTTP(w, r)
+			return
+		}
+
+		w.Header().Set("Deprecation", "true")
+		w.Header().Set("Link", "<"+apiV1Prefix+">; rel=\"successor-version\"")
+
+		rewritten := r.Clone(r.Context())
+		rewritten.URL.Path = apiV1Prefix + strings.TrimPrefix(r.URL.Path, legacyAPIPrefix)
+		apiMux.ServeHTTP(w, rewritten)
+	}
+}
+
+// handleRegister — POST /api/v1/auth/register
 func (gw *Gateway) handleRegister(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		writeError(w, http.StatusMethodNotAllowed, "method not allowed")
@@ -76,7 +105,7 @@ func (gw *Gateway) handleRegister(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-// handleLogin — POST /api/auth/login
+// handleLogin — POST /api/v1/auth/login
 func (gw *Gateway) handleLogin(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		writeError(w, http.StatusMethodNotAllowed, "method not allowed")
@@ -105,7 +134,7 @@ func (gw *Gateway) handleLogin(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-// handleUpload — POST /api/files/upload
+// handleUpload — POST /api/v1/files/upload
 func (gw *Gateway) handleUpload(w http.ResponseWriter, r *http.Request, userID string) {
 	if r.Method != http.MethodPost {
 		writeError(w, http.StatusMethodNotAllowed, "method not allowed")
@@ -141,13 +170,12 @@ func (gw *Gateway) handleUpload(w http.ResponseWriter, r *http.Request, userID s
 		}
 	}
 
-	resp, err := gw.fileClient.UploadFile(context.Background(), &filepb.UploadRequest{
+	resp, err := gw.uploadFileStream(context.Background(), &filepb.UploadMetadata{
 		Filename:       header.Filename,
-		Content:        content,
 		UserId:         userID,
 		Comment:        r.FormValue("comment"),
 		BasedOnVersion: basedOn,
-	})
+	}, content)
 	if err != nil {
 		handleGRPCError(w, err)
 		return
@@ -164,9 +192,9 @@ func (gw *Gateway) handleUpload(w http.ResponseWriter, r *http.Request, userID s
 	})
 }
 
-// handleFiles — GET/DELETE /api/files/:id и GET /api/files/:id/history
+// handleFiles — GET/DELETE /api/v1/files/:id и GET /api/v1/files/:id/history
 func (gw *Gateway) handleFiles(w http.ResponseWriter, r *http.Request, userID string) {
-	path := strings.TrimPrefix(r.URL.Path, "/api/files/")
+	path := strings.TrimPrefix(r.URL.Path, apiV1Prefix+"/files/")
 	parts := strings.Split(path, "/")
 	fileID := parts[0]
 
@@ -360,7 +388,7 @@ func (gw *Gateway) handleRevert(w http.ResponseWriter, r *http.Request, fileID, 
 }
 
 func (gw *Gateway) handleTeams(w http.ResponseWriter, r *http.Request, userID string) {
-	path := strings.TrimPrefix(r.URL.Path, "/api/teams")
+	path := strings.TrimPrefix(r.URL.Path, apiV1Prefix+"/teams")
 	path = strings.TrimPrefix(path, "/")
 	parts := strings.Split(path, "/")
 
@@ -471,7 +499,7 @@ func (gw *Gateway) handleTeams(w http.ResponseWriter, r *http.Request, userID st
 }
 
 func (gw *Gateway) handlePermissions(w http.ResponseWriter, r *http.Request, userID string) {
-	path := strings.TrimPrefix(r.URL.Path, "/api/permissions")
+	path := strings.TrimPrefix(r.URL.Path, apiV1Prefix+"/permissions")
 	path = strings.TrimPrefix(path, "/")
 	parts := strings.Split(path, "/")
 
@@ -593,7 +621,7 @@ func (gw *Gateway) handlePermissions(w http.ResponseWriter, r *http.Request, use
 }
 
 func (gw *Gateway) handleConflicts(w http.ResponseWriter, r *http.Request, userID string) {
-	path := strings.TrimPrefix(r.URL.Path, "/api/conflicts")
+	path := strings.TrimPrefix(r.URL.Path, apiV1Prefix+"/conflicts")
 	path = strings.TrimPrefix(path, "/")
 	parts := strings.Split(path, "/")
 

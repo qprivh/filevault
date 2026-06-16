@@ -5,10 +5,10 @@ import (
 	"log"
 	"time"
 
+	"filevault/internal/grpcutil"
 	pb "filevault/proto/conflict"
 
 	"google.golang.org/grpc"
-	"google.golang.org/grpc/credentials/insecure"
 )
 
 type ConflictClient struct {
@@ -19,9 +19,12 @@ func newConflictClient(addr string) *ConflictClient {
 	if addr == "" {
 		return nil
 	}
-	conn, err := grpc.NewClient(addr,
-		grpc.WithTransportCredentials(insecure.NewCredentials()),
-	)
+	dialOptions, err := grpcutil.ClientDialOptions()
+	if err != nil {
+		log.Printf("gRPC client transport configuration failed: %v", err)
+		return nil
+	}
+	conn, err := grpc.NewClient(addr, dialOptions...)
 	if err != nil {
 		log.Printf("conflict client connection failed: %v", err)
 		return nil

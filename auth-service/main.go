@@ -4,6 +4,7 @@ import (
 	"log"
 	"net"
 
+	"filevault/internal/grpcutil"
 	pb "filevault/proto/auth"
 
 	"google.golang.org/grpc"
@@ -16,7 +17,11 @@ func main() {
 
 	audit := newAuditClient(getEnv("AUDIT_SERVICE", "localhost:50054"))
 
-	grpcServer := grpc.NewServer()
+	serverOptions, err := grpcutil.ServerOptions()
+	if err != nil {
+		log.Fatalf("failed to configure gRPC server transport: %v", err)
+	}
+	grpcServer := grpc.NewServer(serverOptions...)
 	pb.RegisterAuthServiceServer(grpcServer, &authServer{
 		db:        db,
 		jwtSecret: getEnv("JWT_SECRET", "change-me-in-production"),
@@ -30,7 +35,7 @@ func main() {
 		log.Fatalf("failed to listen: %v", err)
 	}
 
-	log.Printf("auth-service started on port %s", port)
+	log.Printf("auth-service started on port %s (%s)", port, grpcutil.TLSModeDescription())
 	if err := grpcServer.Serve(lis); err != nil {
 		log.Fatalf("failed to serve: %v", err)
 	}

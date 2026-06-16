@@ -26,7 +26,7 @@ func TestRegister_Success(t *testing.T) {
 	body, _ := json.Marshal(map[string]string{
 		"username": "testuser", "email": "test@example.com", "password": "password123",
 	})
-	req := httptest.NewRequest("POST", "/api/auth/register", bytes.NewBuffer(body))
+	req := httptest.NewRequest("POST", "/api/v1/auth/register", bytes.NewBuffer(body))
 	req.Header.Set("Content-Type", "application/json")
 	w := httptest.NewRecorder()
 	gw.setupRoutes().ServeHTTP(w, req)
@@ -43,7 +43,7 @@ func TestRegister_Success(t *testing.T) {
 
 func TestRegister_InvalidJSON(t *testing.T) {
 	gw := newGateway()
-	req := httptest.NewRequest("POST", "/api/auth/register", strings.NewReader("not-json"))
+	req := httptest.NewRequest("POST", "/api/v1/auth/register", strings.NewReader("not-json"))
 	req.Header.Set("Content-Type", "application/json")
 	w := httptest.NewRecorder()
 	gw.setupRoutes().ServeHTTP(w, req)
@@ -55,12 +55,30 @@ func TestRegister_InvalidJSON(t *testing.T) {
 
 func TestRegister_MethodNotAllowed(t *testing.T) {
 	gw := newGateway()
-	req := httptest.NewRequest("GET", "/api/auth/register", nil)
+	req := httptest.NewRequest("GET", "/api/v1/auth/register", nil)
 	w := httptest.NewRecorder()
 	gw.setupRoutes().ServeHTTP(w, req)
 
 	if w.Code != http.StatusMethodNotAllowed {
 		t.Errorf("expected 405, got %d", w.Code)
+	}
+}
+
+func TestLegacyAPIPath_DeprecatedAlias(t *testing.T) {
+	gw := newGateway()
+	body, _ := json.Marshal(map[string]string{
+		"username": "legacyuser", "email": "legacy@example.com", "password": "password123",
+	})
+	req := httptest.NewRequest("POST", "/api/auth/register", bytes.NewBuffer(body))
+	req.Header.Set("Content-Type", "application/json")
+	w := httptest.NewRecorder()
+	gw.setupRoutes().ServeHTTP(w, req)
+
+	if w.Code != http.StatusCreated {
+		t.Errorf("expected 201, got %d", w.Code)
+	}
+	if w.Header().Get("Deprecation") != "true" {
+		t.Error("expected deprecation header on legacy API path")
 	}
 }
 
@@ -71,7 +89,7 @@ func TestLogin_Success(t *testing.T) {
 	body, _ := json.Marshal(map[string]string{
 		"email": "test@example.com", "password": "password123",
 	})
-	req := httptest.NewRequest("POST", "/api/auth/login", bytes.NewBuffer(body))
+	req := httptest.NewRequest("POST", "/api/v1/auth/login", bytes.NewBuffer(body))
 	req.Header.Set("Content-Type", "application/json")
 	w := httptest.NewRecorder()
 	gw.setupRoutes().ServeHTTP(w, req)
@@ -88,7 +106,7 @@ func TestLogin_Success(t *testing.T) {
 
 func TestLogin_InvalidJSON(t *testing.T) {
 	gw := newGateway()
-	req := httptest.NewRequest("POST", "/api/auth/login", strings.NewReader("{broken"))
+	req := httptest.NewRequest("POST", "/api/v1/auth/login", strings.NewReader("{broken"))
 	w := httptest.NewRecorder()
 	gw.setupRoutes().ServeHTTP(w, req)
 
@@ -101,7 +119,7 @@ func TestLogin_InvalidJSON(t *testing.T) {
 
 func TestAuthMiddleware_NoToken(t *testing.T) {
 	gw := newGateway()
-	req := httptest.NewRequest("GET", "/api/files/some-id", nil)
+	req := httptest.NewRequest("GET", "/api/v1/files/some-id", nil)
 	w := httptest.NewRecorder()
 	gw.setupRoutes().ServeHTTP(w, req)
 
@@ -116,7 +134,7 @@ func TestAuthMiddleware_InvalidToken(t *testing.T) {
 		fileClient:    &mockFileClient{},
 		versionClient: &mockVersionClient{},
 	}
-	req := httptest.NewRequest("GET", "/api/files/some-id", nil)
+	req := httptest.NewRequest("GET", "/api/v1/files/some-id", nil)
 	req.Header.Set("Authorization", "Bearer bad-token")
 	w := httptest.NewRecorder()
 	gw.setupRoutes().ServeHTTP(w, req)
@@ -130,7 +148,7 @@ func TestAuthMiddleware_InvalidToken(t *testing.T) {
 
 func TestUpload_Unauthorized(t *testing.T) {
 	gw := newGateway()
-	req := httptest.NewRequest("POST", "/api/files/upload", nil)
+	req := httptest.NewRequest("POST", "/api/v1/files/upload", nil)
 	w := httptest.NewRecorder()
 	gw.setupRoutes().ServeHTTP(w, req)
 
@@ -149,7 +167,7 @@ func TestUpload_Success(t *testing.T) {
 	writer.WriteField("comment", "test upload")
 	writer.Close()
 
-	req := httptest.NewRequest("POST", "/api/files/upload", body)
+	req := httptest.NewRequest("POST", "/api/v1/files/upload", body)
 	req.Header.Set("Authorization", "Bearer valid-token")
 	req.Header.Set("Content-Type", writer.FormDataContentType())
 	w := httptest.NewRecorder()
@@ -168,7 +186,7 @@ func TestUpload_MissingFile(t *testing.T) {
 	writer.WriteField("comment", "no file")
 	writer.Close()
 
-	req := httptest.NewRequest("POST", "/api/files/upload", body)
+	req := httptest.NewRequest("POST", "/api/v1/files/upload", body)
 	req.Header.Set("Authorization", "Bearer valid-token")
 	req.Header.Set("Content-Type", writer.FormDataContentType())
 	w := httptest.NewRecorder()
@@ -181,7 +199,7 @@ func TestUpload_MissingFile(t *testing.T) {
 
 func TestGetFile_Success(t *testing.T) {
 	gw := newGateway()
-	req := httptest.NewRequest("GET", "/api/files/file-id", nil)
+	req := httptest.NewRequest("GET", "/api/v1/files/file-id", nil)
 	req.Header.Set("Authorization", "Bearer valid-token")
 	w := httptest.NewRecorder()
 	gw.setupRoutes().ServeHTTP(w, req)
@@ -197,7 +215,7 @@ func TestGetFile_NotFound(t *testing.T) {
 		fileClient:    &mockFileClient{notFound: true},
 		versionClient: &mockVersionClient{},
 	}
-	req := httptest.NewRequest("GET", "/api/files/nonexistent", nil)
+	req := httptest.NewRequest("GET", "/api/v1/files/nonexistent", nil)
 	req.Header.Set("Authorization", "Bearer valid-token")
 	w := httptest.NewRecorder()
 	gw.setupRoutes().ServeHTTP(w, req)
@@ -209,7 +227,7 @@ func TestGetFile_NotFound(t *testing.T) {
 
 func TestDeleteFile_Success(t *testing.T) {
 	gw := newGateway()
-	req := httptest.NewRequest("DELETE", "/api/files/file-id", nil)
+	req := httptest.NewRequest("DELETE", "/api/v1/files/file-id", nil)
 	req.Header.Set("Authorization", "Bearer valid-token")
 	w := httptest.NewRecorder()
 	gw.setupRoutes().ServeHTTP(w, req)
@@ -221,7 +239,7 @@ func TestDeleteFile_Success(t *testing.T) {
 
 func TestListFiles_Success(t *testing.T) {
 	gw := newGateway()
-	req := httptest.NewRequest("GET", "/api/files/", nil)
+	req := httptest.NewRequest("GET", "/api/v1/files/", nil)
 	req.Header.Set("Authorization", "Bearer valid-token")
 	w := httptest.NewRecorder()
 	gw.setupRoutes().ServeHTTP(w, req)
@@ -235,7 +253,7 @@ func TestListFiles_Success(t *testing.T) {
 
 func TestGetHistory_Success(t *testing.T) {
 	gw := newGateway()
-	req := httptest.NewRequest("GET", "/api/files/file-id/history", nil)
+	req := httptest.NewRequest("GET", "/api/v1/files/file-id/history", nil)
 	req.Header.Set("Authorization", "Bearer valid-token")
 	w := httptest.NewRecorder()
 	gw.setupRoutes().ServeHTTP(w, req)
@@ -248,7 +266,7 @@ func TestGetHistory_Success(t *testing.T) {
 func TestRevert_Success(t *testing.T) {
 	gw := newGateway()
 	body, _ := json.Marshal(map[string]int{"version_num": 1})
-	req := httptest.NewRequest("POST", "/api/files/file-id/revert", bytes.NewBuffer(body))
+	req := httptest.NewRequest("POST", "/api/v1/files/file-id/revert", bytes.NewBuffer(body))
 	req.Header.Set("Authorization", "Bearer valid-token")
 	req.Header.Set("Content-Type", "application/json")
 	w := httptest.NewRecorder()

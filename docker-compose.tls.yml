@@ -1,0 +1,40 @@
+services:
+  auth-service: &grpc_tls_env
+    environment:
+      GRPC_TLS_ENABLED: "true"
+      GRPC_TLS_CA_FILE: /certs/grpc/ca.crt
+      GRPC_TLS_CERT_FILE: /certs/grpc/service.crt
+      GRPC_TLS_KEY_FILE: /certs/grpc/service.key
+      GRPC_TLS_SERVER_NAME: filevault.local
+    volumes:
+      - ./certs/grpc:/certs/grpc:ro
+
+  file-service:
+    <<: *grpc_tls_env
+    volumes:
+      - files_storage:/app/storage
+      - ./certs/grpc:/certs/grpc:ro
+
+  version-service:
+    <<: *grpc_tls_env
+
+  audit-service:
+    <<: *grpc_tls_env
+
+  team-service:
+    <<: *grpc_tls_env
+
+  permission-service:
+    <<: *grpc_tls_env
+
+  conflict-service:
+    <<: *grpc_tls_env
+    volumes:
+      - files_storage:/app/storage
+      - ./certs/grpc:/certs/grpc:ro
+
+  gateway:
+    <<: *grpc_tls_env
+
+volumes:
+  files_storage:

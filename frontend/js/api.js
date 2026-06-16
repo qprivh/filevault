@@ -1,6 +1,6 @@
 // ============ API WRAPPER ============
 
-const API_BASE = '';  // same origin via nginx
+const API_BASE = '/api/v1';  // versioned same-origin API via nginx
 
 function getToken() {
   return localStorage.getItem('fv_token') || '';
@@ -21,7 +21,10 @@ async function api(path, options = {}) {
     opts.headers['Content-Type'] = 'application/json';
   }
 
-  const res = await fetch(API_BASE + path, opts);
+  const normalizedPath = path.startsWith(API_BASE + '/')
+    ? path.slice(API_BASE.length)
+    : (path.startsWith('/api/') ? path.replace(/^\/api/, '') : path);
+  const res = await fetch(API_BASE + normalizedPath, opts);
 
   if (res.status === 401) {
     logout();

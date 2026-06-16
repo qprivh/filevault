@@ -7,7 +7,7 @@ export const seedUser = {
 };
 
 export async function ensureSeedUser(request: APIRequestContext) {
-  const response = await request.post('http://localhost:8080/api/auth/register', {
+  const response = await request.post('http://localhost:8080/api/v1/auth/register', {
     data: {
       username: seedUser.username,
       email: seedUser.email,

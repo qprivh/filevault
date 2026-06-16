@@ -8,12 +8,12 @@ async function createUser(prefix: string) {
   const email = `${prefix}_${Date.now()}@test.com`;
   const username = `${prefix}_${Date.now()}`;
 
-  const regRes = await ctx.post(`${BASE_URL}/api/auth/register`, {
+  const regRes = await ctx.post(`${BASE_URL}/api/v1/auth/register`, {
     data: { username, email, password: 'pass123' }
   });
   const regData = await regRes.json();
 
-  const loginRes = await ctx.post(`${BASE_URL}/api/auth/login`, {
+  const loginRes = await ctx.post(`${BASE_URL}/api/v1/auth/login`, {
     data: { email, password: 'pass123' }
   });
   const loginData = await loginRes.json();
@@ -33,7 +33,7 @@ test.describe('Team API', () => {
     const owner = await createUser('owner');
 
     // Создаём команду
-    const createRes = await owner.ctx.post(`${BASE_URL}/api/teams`, {
+    const createRes = await owner.ctx.post(`${BASE_URL}/api/v1/teams`, {
       headers: { Authorization: `Bearer ${owner.token}` },
       data: { name: 'Test Team', description: 'API test' }
     });
@@ -43,7 +43,7 @@ test.describe('Team API', () => {
     expect(team.name).toBe('Test Team');
 
     // Читаем команду
-    const getRes = await owner.ctx.get(`${BASE_URL}/api/teams/${team.id}`, {
+    const getRes = await owner.ctx.get(`${BASE_URL}/api/v1/teams/${team.id}`, {
       headers: { Authorization: `Bearer ${owner.token}` }
     });
     expect(getRes.status()).toBe(200);
@@ -57,13 +57,13 @@ test.describe('Team API', () => {
 
     // Создаём 3 команды
     for (let i = 1; i <= 3; i++) {
-      await owner.ctx.post(`${BASE_URL}/api/teams`, {
+      await owner.ctx.post(`${BASE_URL}/api/v1/teams`, {
         headers: { Authorization: `Bearer ${owner.token}` },
         data: { name: `Team ${i}` }
       });
     }
 
-    const res = await owner.ctx.get(`${BASE_URL}/api/teams`, {
+    const res = await owner.ctx.get(`${BASE_URL}/api/v1/teams`, {
       headers: { Authorization: `Bearer ${owner.token}` }
     });
     expect(res.status()).toBe(200);
@@ -73,13 +73,13 @@ test.describe('Team API', () => {
 
   test('creator is added as admin automatically', async () => {
     const owner = await createUser('admin');
-    const createRes = await owner.ctx.post(`${BASE_URL}/api/teams`, {
+    const createRes = await owner.ctx.post(`${BASE_URL}/api/v1/teams`, {
       headers: { Authorization: `Bearer ${owner.token}` },
       data: { name: 'Solo team' }
     });
     const team = await createRes.json();
 
-    const membersRes = await owner.ctx.get(`${BASE_URL}/api/teams/${team.id}/members`, {
+    const membersRes = await owner.ctx.get(`${BASE_URL}/api/v1/teams/${team.id}/members`, {
       headers: { Authorization: `Bearer ${owner.token}` }
     });
     expect(membersRes.status()).toBe(200);
@@ -93,20 +93,20 @@ test.describe('Team API', () => {
     const owner = await createUser('teamadmin');
     const member = await createUser('newmember');
 
-    const createRes = await owner.ctx.post(`${BASE_URL}/api/teams`, {
+    const createRes = await owner.ctx.post(`${BASE_URL}/api/v1/teams`, {
       headers: { Authorization: `Bearer ${owner.token}` },
       data: { name: 'Collab team' }
     });
     const team = await createRes.json();
 
-    const addRes = await owner.ctx.post(`${BASE_URL}/api/teams/${team.id}/members`, {
+    const addRes = await owner.ctx.post(`${BASE_URL}/api/v1/teams/${team.id}/members`, {
       headers: { Authorization: `Bearer ${owner.token}` },
       data: { member_id: member.userId, role: 'editor' }
     });
     expect(addRes.status()).toBe(200);
 
     // Проверяем что появился
-    const membersRes = await owner.ctx.get(`${BASE_URL}/api/teams/${team.id}/members`, {
+    const membersRes = await owner.ctx.get(`${BASE_URL}/api/v1/teams/${team.id}/members`, {
       headers: { Authorization: `Bearer ${owner.token}` }
     });
     const members = await membersRes.json();
@@ -120,20 +120,20 @@ test.describe('Team API', () => {
     const editor = await createUser('editor');
     const intruder = await createUser('intruder');
 
-    const createRes = await owner.ctx.post(`${BASE_URL}/api/teams`, {
+    const createRes = await owner.ctx.post(`${BASE_URL}/api/v1/teams`, {
       headers: { Authorization: `Bearer ${owner.token}` },
       data: { name: 'Guarded team' }
     });
     const team = await createRes.json();
 
     // Owner добавляет editor
-    await owner.ctx.post(`${BASE_URL}/api/teams/${team.id}/members`, {
+    await owner.ctx.post(`${BASE_URL}/api/v1/teams/${team.id}/members`, {
       headers: { Authorization: `Bearer ${owner.token}` },
       data: { member_id: editor.userId, role: 'editor' }
     });
 
     // Editor пытается добавить intruder — должно быть 403
-    const addRes = await editor.ctx.post(`${BASE_URL}/api/teams/${team.id}/members`, {
+    const addRes = await editor.ctx.post(`${BASE_URL}/api/v1/teams/${team.id}/members`, {
       headers: { Authorization: `Bearer ${editor.token}` },
       data: { member_id: intruder.userId, role: 'viewer' }
     });
@@ -144,13 +144,13 @@ test.describe('Team API', () => {
     const owner = await createUser('private');
     const outsider = await createUser('outsider');
 
-    const createRes = await owner.ctx.post(`${BASE_URL}/api/teams`, {
+    const createRes = await owner.ctx.post(`${BASE_URL}/api/v1/teams`, {
       headers: { Authorization: `Bearer ${owner.token}` },
       data: { name: 'Private team' }
     });
     const team = await createRes.json();
 
-    const getRes = await outsider.ctx.get(`${BASE_URL}/api/teams/${team.id}`, {
+    const getRes = await outsider.ctx.get(`${BASE_URL}/api/v1/teams/${team.id}`, {
       headers: { Authorization: `Bearer ${outsider.token}` }
     });
     expect(getRes.status()).toBe(403);
@@ -160,26 +160,26 @@ test.describe('Team API', () => {
     const owner = await createUser('promoter');
     const member = await createUser('rookie');
 
-    const createRes = await owner.ctx.post(`${BASE_URL}/api/teams`, {
+    const createRes = await owner.ctx.post(`${BASE_URL}/api/v1/teams`, {
       headers: { Authorization: `Bearer ${owner.token}` },
       data: { name: 'Promotion team' }
     });
     const team = await createRes.json();
 
-    await owner.ctx.post(`${BASE_URL}/api/teams/${team.id}/members`, {
+    await owner.ctx.post(`${BASE_URL}/api/v1/teams/${team.id}/members`, {
       headers: { Authorization: `Bearer ${owner.token}` },
       data: { member_id: member.userId, role: 'viewer' }
     });
 
     // Повышаем до editor
     const updRes = await owner.ctx.put(
-      `${BASE_URL}/api/teams/${team.id}/members/${member.userId}/role`, {
+      `${BASE_URL}/api/v1/teams/${team.id}/members/${member.userId}/role`, {
       headers: { Authorization: `Bearer ${owner.token}` },
       data: { new_role: 'editor' }
     });
     expect(updRes.status()).toBe(200);
 
-    const membersRes = await owner.ctx.get(`${BASE_URL}/api/teams/${team.id}/members`, {
+    const membersRes = await owner.ctx.get(`${BASE_URL}/api/v1/teams/${team.id}/members`, {
       headers: { Authorization: `Bearer ${owner.token}` }
     });
     const members = await membersRes.json();
@@ -191,24 +191,24 @@ test.describe('Team API', () => {
     const owner = await createUser('remover');
     const member = await createUser('tobekick');
 
-    const createRes = await owner.ctx.post(`${BASE_URL}/api/teams`, {
+    const createRes = await owner.ctx.post(`${BASE_URL}/api/v1/teams`, {
       headers: { Authorization: `Bearer ${owner.token}` },
       data: { name: 'Kick team' }
     });
     const team = await createRes.json();
 
-    await owner.ctx.post(`${BASE_URL}/api/teams/${team.id}/members`, {
+    await owner.ctx.post(`${BASE_URL}/api/v1/teams/${team.id}/members`, {
       headers: { Authorization: `Bearer ${owner.token}` },
       data: { member_id: member.userId, role: 'viewer' }
     });
 
     const delRes = await owner.ctx.delete(
-      `${BASE_URL}/api/teams/${team.id}/members/${member.userId}`, {
+      `${BASE_URL}/api/v1/teams/${team.id}/members/${member.userId}`, {
       headers: { Authorization: `Bearer ${owner.token}` }
     });
     expect(delRes.status()).toBe(200);
 
-    const membersRes = await owner.ctx.get(`${BASE_URL}/api/teams/${team.id}/members`, {
+    const membersRes = await owner.ctx.get(`${BASE_URL}/api/v1/teams/${team.id}/members`, {
       headers: { Authorization: `Bearer ${owner.token}` }
     });
     const members = await membersRes.json();
@@ -219,13 +219,13 @@ test.describe('Team API', () => {
     const owner = await createUser('strict');
     const member = await createUser('weirdo');
 
-    const createRes = await owner.ctx.post(`${BASE_URL}/api/teams`, {
+    const createRes = await owner.ctx.post(`${BASE_URL}/api/v1/teams`, {
       headers: { Authorization: `Bearer ${owner.token}` },
       data: { name: 'Strict team' }
     });
     const team = await createRes.json();
 
-    const addRes = await owner.ctx.post(`${BASE_URL}/api/teams/${team.id}/members`, {
+    const addRes = await owner.ctx.post(`${BASE_URL}/api/v1/teams/${team.id}/members`, {
       headers: { Authorization: `Bearer ${owner.token}` },
       data: { member_id: member.userId, role: 'superuser' }
     });
@@ -235,7 +235,7 @@ test.describe('Team API', () => {
   test('empty team name rejected', async () => {
     const owner = await createUser('empty');
 
-    const res = await owner.ctx.post(`${BASE_URL}/api/teams`, {
+    const res = await owner.ctx.post(`${BASE_URL}/api/v1/teams`, {
       headers: { Authorization: `Bearer ${owner.token}` },
       data: { name: '' }
     });

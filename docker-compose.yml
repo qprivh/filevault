@@ -2,7 +2,6 @@ services:
 
   postgres:
     image: postgres:16-alpine
-    container_name: filevault-db
     environment:
       POSTGRES_USER: postgres
       POSTGRES_PASSWORD: postgres
@@ -22,7 +21,6 @@ services:
     build:
       context: .
       dockerfile: auth-service/Dockerfile
-    container_name: filevault-auth
     environment:
       DB_HOST: postgres
       DB_PORT: 5432
@@ -31,7 +29,7 @@ services:
       DB_NAME: filevault
       JWT_SECRET: super-secret-key-change-in-prod
       GRPC_PORT: 50051
-      AUDIT_SERVICE: filevault-audit:50054
+      AUDIT_SERVICE: dns:///audit-service:50054
     ports:
       - "50051:50051"
     depends_on:
@@ -44,7 +42,6 @@ services:
     build:
       context: .
       dockerfile: file-service/Dockerfile
-    container_name: filevault-files
     environment:
       DB_HOST: postgres
       DB_PORT: 5432
@@ -53,8 +50,8 @@ services:
       DB_NAME: filevault
       GRPC_PORT: 50052
       STORAGE_ROOT: /app/storage
-      AUDIT_SERVICE: filevault-audit:50054
-      CONFLICT_SERVICE: filevault-conflicts:50057 
+      AUDIT_SERVICE: dns:///audit-service:50054
+      CONFLICT_SERVICE: dns:///conflict-service:50057 
     ports:
       - "50052:50052"
     volumes:
@@ -71,7 +68,6 @@ services:
     build:
       context: .
       dockerfile: version-service/Dockerfile
-    container_name: filevault-versions
     environment:
       DB_HOST: postgres
       DB_PORT: 5432
@@ -79,7 +75,7 @@ services:
       DB_PASSWORD: postgres
       DB_NAME: filevault
       GRPC_PORT: 50053
-      AUDIT_SERVICE: filevault-audit:50054
+      AUDIT_SERVICE: dns:///audit-service:50054
     ports:
       - "50053:50053"
     depends_on:
@@ -92,15 +88,14 @@ services:
     build:
       context: .
       dockerfile: gateway/Dockerfile
-    container_name: filevault-gateway
     environment:
-      AUTH_SERVICE: filevault-auth:50051
-      FILE_SERVICE: filevault-files:50052
-      VERSION_SERVICE: filevault-versions:50053
-      AUDIT_SERVICE: filevault-audit:50054
-      TEAM_SERVICE: filevault-teams:50055
-      PERMISSION_SERVICE: filevault-permissions:50056
-      CONFLICT_SERVICE: filevault-conflicts:50057  
+      AUTH_SERVICE: dns:///auth-service:50051
+      FILE_SERVICE: dns:///file-service:50052
+      VERSION_SERVICE: dns:///version-service:50053
+      AUDIT_SERVICE: dns:///audit-service:50054
+      TEAM_SERVICE: dns:///team-service:50055
+      PERMISSION_SERVICE: dns:///permission-service:50056
+      CONFLICT_SERVICE: dns:///conflict-service:50057  
       PORT: 8080
     ports:
       - "8080:8080"
@@ -117,7 +112,6 @@ services:
     build:
       context: .
       dockerfile: nginx/Dockerfile
-    container_name: filevault-nginx
     ports:
       - "443:443"
       - "80:80"
@@ -127,7 +121,6 @@ services:
     build:
       context: .
       dockerfile: audit-service/Dockerfile
-    container_name: filevault-audit
     environment:
       DB_HOST: postgres
       DB_PORT: 5432
@@ -145,7 +138,6 @@ services:
     build:
       context: .
       dockerfile: team-service/Dockerfile
-    container_name: filevault-teams
     environment:
       DB_HOST: postgres
       DB_PORT: 5432
@@ -153,7 +145,7 @@ services:
       DB_PASSWORD: postgres
       DB_NAME: filevault
       GRPC_PORT: 50055
-      AUDIT_SERVICE: filevault-audit:50054
+      AUDIT_SERVICE: dns:///audit-service:50054
     ports:
       - "50055:50055"
     depends_on:
@@ -166,7 +158,6 @@ services:
     build:
       context: .
       dockerfile: permission-service/Dockerfile
-    container_name: filevault-permissions
     environment:
       DB_HOST: postgres
       DB_PORT: 5432
@@ -174,7 +165,7 @@ services:
       DB_PASSWORD: postgres
       DB_NAME: filevault
       GRPC_PORT: 50056
-      AUDIT_SERVICE: filevault-audit:50054
+      AUDIT_SERVICE: dns:///audit-service:50054
     ports:
       - "50056:50056"
     depends_on:
@@ -187,7 +178,6 @@ services:
     build:
       context: .
       dockerfile: conflict-service/Dockerfile
-    container_name: filevault-conflicts
     environment:
       DB_HOST: postgres
       DB_PORT: 5432
@@ -195,7 +185,7 @@ services:
       DB_PASSWORD: postgres
       DB_NAME: filevault
       GRPC_PORT: 50057
-      AUDIT_SERVICE: filevault-audit:50054
+      AUDIT_SERVICE: dns:///audit-service:50054
       STORAGE_ROOT: /app/storage
     ports:
       - "50057:50057"

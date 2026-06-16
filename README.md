@@ -1,4 +1,4 @@
-# FileVault — Team File Sharing with Version Control
+# FileVault - Team File Sharing with Version Control
 
 Internal team file-sharing system with version tracking, RBAC permissions,
 optimistic concurrency conflict resolution, and immutable audit logging.
@@ -65,34 +65,37 @@ cd tests/e2e && npm install && npx playwright test
 
 ## API Endpoints (Gateway)
 
+The production REST contract is versioned under `/api/v1`. Legacy `/api/...`
+paths are kept as deprecated aliases for backward compatibility.
+
 ### Auth
 | Method | Path | Description |
 |--------|------|-------------|
-| POST | /api/auth/register | Register user |
-| POST | /api/auth/login | Login, get JWT tokens |
+| POST | /api/v1/auth/register | Register user |
+| POST | /api/v1/auth/login | Login, get JWT tokens |
 
 ### Files
 | Method | Path | Description |
 |--------|------|-------------|
-| POST | /api/files/upload | Upload file (multipart) |
-| GET | /api/files/ | List my files |
-| GET | /api/files/shared | List shared with me |
-| GET | /api/files/{id} | Download file |
-| DELETE | /api/files/{id} | Soft delete |
-| GET | /api/files/{id}/history | Version history |
-| GET | /api/files/{id}/compare?version_a=1&version_b=2 | Compare versions |
-| POST | /api/files/{id}/revert | Revert to version |
+| POST | /api/v1/files/upload | Upload file (multipart) |
+| GET | /api/v1/files/ | List my files |
+| GET | /api/v1/files/shared | List shared with me |
+| GET | /api/v1/files/{id} | Download file |
+| DELETE | /api/v1/files/{id} | Soft delete |
+| GET | /api/v1/files/{id}/history | Version history |
+| GET | /api/v1/files/{id}/compare?version_a=1&version_b=2 | Compare versions |
+| POST | /api/v1/files/{id}/revert | Revert to version |
 
 ### Teams, Permissions, Conflicts
 See STATUS.md for the full endpoint reference.
 
 ## Key Features
 
-- SHA-256 deduplication — identical content stored once on disk
-- Optimistic concurrency — conflict detection via based_on_version
-- RBAC permissions — read/write/delete/share per file
-- Immutable audit log — append-only, enforced at DB level
-- Version control — full history, revert, metadata comparison
+- SHA-256 deduplication - identical content stored once on disk
+- Optimistic concurrency - conflict detection via based_on_version
+- RBAC permissions - read/write/delete/share per file
+- Immutable audit log - append-only, enforced at DB level
+- Version control - full history, revert, metadata comparison
 
 ## Project Structure
 
