@@ -201,16 +201,24 @@ func (s *fileServer) GetFile(ctx context.Context, req *pb.GetFileRequest) (*pb.G
 	var filename, filePath string
 	var versionNum int32
 
+	// Доступ: владелец файла ИЛИ пользователь с явным правом can_read.
 	err := s.db.QueryRowContext(ctx,
 		`SELECT f.name, fv.file_path, fv.version_num
 		 FROM files f
 		 JOIN file_versions fv ON fv.file_id = f.id
 		 WHERE f.id = $1 AND f.is_deleted = false
+		   AND (
+		     f.owner_id = $2
+		     OR EXISTS (
+		       SELECT 1 FROM permissions p
+		       WHERE p.resource_id = f.id AND p.user_id = $2 AND p.can_read = true
+		     )
+		   )
 		 ORDER BY fv.version_num DESC LIMIT 1`,
-		req.FileId,
+		req.FileId, req.UserId,
 	).Scan(&filename, &filePath, &versionNum)
 	if err == sql.ErrNoRows {
-		return nil, status.Error(codes.NotFound, "file not found")
+		return nil, status.Error(codes.NotFound, "file not found or access denied")
 	}
 	if err != nil {
 		return nil, status.Error(codes.Internal, "db error")
@@ -232,8 +240,17 @@ func (s *fileServer) GetFile(ctx context.Context, req *pb.GetFileRequest) (*pb.G
 // DeleteFile — мягкое удаление (soft delete)
 func (s *fileServer) DeleteFile(ctx context.Context, req *pb.DeleteFileRequest) (*pb.DeleteFileResponse, error) {
 
+	// Удалять может владелец ИЛИ пользователь с явным правом can_delete.
 	result, err := s.db.ExecContext(ctx,
-		"UPDATE files SET is_deleted = true, updated_at = $1 WHERE id = $2 AND owner_id = $3",
+		`UPDATE files SET is_deleted = true, updated_at = $1
+		 WHERE id = $2 AND is_deleted = false
+		   AND (
+		     owner_id = $3
+		     OR EXISTS (
+		       SELECT 1 FROM permissions p
+		       WHERE p.resource_id = files.id AND p.user_id = $3 AND p.can_delete = true
+		     )
+		   )`,
 		time.Now(), req.FileId, req.UserId,
 	)
 	if err != nil {
@@ -242,7 +259,7 @@ func (s *fileServer) DeleteFile(ctx context.Context, req *pb.DeleteFileRequest) 
 
 	rows, _ := result.RowsAffected()
 	if rows == 0 {
-		return nil, status.Error(codes.NotFound, "file not found or not owner")
+		return nil, status.Error(codes.NotFound, "file not found or insufficient permissions")
 	}
 	s.audit.Log(req.UserId, "delete", req.FileId, "{}")
 	return &pb.DeleteFileResponse{

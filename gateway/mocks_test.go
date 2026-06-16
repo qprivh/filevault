@@ -32,6 +32,10 @@ func (m *mockAuthClient) ValidateToken(ctx context.Context, in *authpb.ValidateR
 	return &authpb.ValidateResponse{Valid: true, UserId: "mock-user-id", Email: "test@example.com"}, nil
 }
 
+func (m *mockAuthClient) SearchUsers(ctx context.Context, in *authpb.SearchUsersRequest, opts ...grpc.CallOption) (*authpb.SearchUsersResponse, error) {
+	return &authpb.SearchUsersResponse{}, nil
+}
+
 // Mock File Client
 type mockFileClient struct {
 	notFound bool
@@ -54,6 +58,10 @@ func (m *mockFileClient) DeleteFile(ctx context.Context, in *filepb.DeleteFileRe
 
 func (m *mockFileClient) ListFiles(ctx context.Context, in *filepb.ListFilesRequest, opts ...grpc.CallOption) (*filepb.ListFilesResponse, error) {
 	return &filepb.ListFilesResponse{}, nil
+}
+
+func (m *mockFileClient) ListSharedFiles(ctx context.Context, in *filepb.ListSharedFilesRequest, opts ...grpc.CallOption) (*filepb.ListSharedFilesResponse, error) {
+	return &filepb.ListSharedFilesResponse{}, nil
 }
 
 // Mock Version Client

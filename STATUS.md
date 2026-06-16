@@ -296,14 +296,16 @@ Unavailable         → 503
 
 ## Open Items
 
-## Open Items
-
 - [x] Audit Service
 - [x] Team Service
 - [x] Permission Service
 - [x] Conflict Service
-- [ ] Frontend updates for teams/permissions/conflicts
+- [x] Frontend updates for teams/permissions/conflicts
+- [x] README.md
+- [x] CONTRIBUTING.md (Git Flow docs)
+- [x] CompareVersions implementation
+- [x] Permission enforcement across services
+- [x] Conflict resolution creates file versions
+- [x] Database schema auto-init in Docker
 - [ ] Final architecture diagrams (Mermaid)
-- [ ] CONTRIBUTING.md (Git Flow docs)
-- [ ] README.md polish
 - [ ] v1.0.0 release tag

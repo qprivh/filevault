@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"database/sql"
+	"strings"
 	"testing"
 	"time"
 
@@ -14,6 +15,10 @@ import (
 func TestGetHistory_Success(t *testing.T) {
 	db, mock, _ := sqlmock.New()
 	defer db.Close()
+
+	mock.ExpectQuery("SELECT EXISTS").
+		WithArgs("file-1", "user-1").
+		WillReturnRows(sqlmock.NewRows([]string{"exists"}).AddRow(true))
 
 	rows := sqlmock.NewRows([]string{
 		"id", "version_num", "uploaded_by", "comment", "size_bytes", "created_at",
@@ -41,6 +46,10 @@ func TestGetHistory_Success(t *testing.T) {
 func TestGetHistory_NoVersions(t *testing.T) {
 	db, mock, _ := sqlmock.New()
 	defer db.Close()
+
+	mock.ExpectQuery("SELECT EXISTS").
+		WithArgs("nonexistent", "").
+		WillReturnRows(sqlmock.NewRows([]string{"exists"}).AddRow(true))
 
 	mock.ExpectQuery("SELECT").
 		WithArgs("nonexistent").
@@ -79,6 +88,10 @@ func TestGetHistory_OrderedByVersion(t *testing.T) {
 	db, mock, _ := sqlmock.New()
 	defer db.Close()
 
+	mock.ExpectQuery("SELECT EXISTS").
+		WithArgs("file-1", "").
+		WillReturnRows(sqlmock.NewRows([]string{"exists"}).AddRow(true))
+
 	rows := sqlmock.NewRows([]string{
 		"id", "version_num", "uploaded_by", "comment", "size_bytes", "created_at",
 	}).
@@ -103,6 +116,10 @@ func TestGetHistory_OrderedByVersion(t *testing.T) {
 func TestRevertToVersion_Success(t *testing.T) {
 	db, mock, _ := sqlmock.New()
 	defer db.Close()
+
+	mock.ExpectQuery("SELECT EXISTS").
+		WithArgs("file-1", "user-1").
+		WillReturnRows(sqlmock.NewRows([]string{"exists"}).AddRow(true))
 
 	mock.ExpectQuery("SELECT file_path, file_hash, size_bytes FROM file_versions").
 		WithArgs("file-1", int32(1)).
@@ -136,6 +153,10 @@ func TestRevertToVersion_NotFound(t *testing.T) {
 	db, mock, _ := sqlmock.New()
 	defer db.Close()
 
+	mock.ExpectQuery("SELECT EXISTS").
+		WithArgs("file-1", "user-1").
+		WillReturnRows(sqlmock.NewRows([]string{"exists"}).AddRow(true))
+
 	mock.ExpectQuery("SELECT file_path, file_hash, size_bytes FROM file_versions").
 		WithArgs("file-1", int32(99)).
 		WillReturnError(sql.ErrNoRows)
@@ -155,6 +176,10 @@ func TestRevertToVersion_DBError(t *testing.T) {
 	db, mock, _ := sqlmock.New()
 	defer db.Close()
 
+	mock.ExpectQuery("SELECT EXISTS").
+		WithArgs("file-1", "").
+		WillReturnRows(sqlmock.NewRows([]string{"exists"}).AddRow(true))
+
 	mock.ExpectQuery("SELECT file_path, file_hash, size_bytes FROM file_versions").
 		WillReturnError(sql.ErrConnDone)
 
@@ -171,6 +196,10 @@ func TestRevertToVersion_DBError(t *testing.T) {
 func TestRevertToVersion_InsertFails(t *testing.T) {
 	db, mock, _ := sqlmock.New()
 	defer db.Close()
+
+	mock.ExpectQuery("SELECT EXISTS").
+		WithArgs("file-1", "").
+		WillReturnRows(sqlmock.NewRows([]string{"exists"}).AddRow(true))
 
 	mock.ExpectQuery("SELECT file_path, file_hash, size_bytes FROM file_versions").
 		WithArgs("file-1", int32(1)).
@@ -193,8 +222,19 @@ func TestRevertToVersion_InsertFails(t *testing.T) {
 	}
 }
 
-func TestCompareVersions_NotImplemented(t *testing.T) {
-	server := &versionServer{}
+func TestCompareVersions_DifferentContent(t *testing.T) {
+	db, mock, _ := sqlmock.New()
+	defer db.Close()
+
+	mock.ExpectQuery("SELECT version_num, file_hash, size_bytes").
+		WithArgs("file-1", int32(1), int32(2)).
+		WillReturnRows(sqlmock.NewRows([]string{
+			"version_num", "file_hash", "size_bytes", "comment", "created_at",
+		}).
+			AddRow(1, "hashA", 100, "first", time.Now()).
+			AddRow(2, "hashB", 250, "second", time.Now()))
+
+	server := &versionServer{db: db}
 	resp, err := server.CompareVersions(context.Background(), &pb.CompareRequest{
 		FileId:   "file-1",
 		VersionA: 1,
@@ -203,7 +243,47 @@ func TestCompareVersions_NotImplemented(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if resp.Diff == "" {
-		t.Error("expected some diff string")
+	if !strings.Contains(resp.Diff, "DIFFERENT") {
+		t.Errorf("expected diff to report different content, got: %s", resp.Diff)
+	}
+	if !strings.Contains(resp.Diff, "+150") {
+		t.Errorf("expected size delta +150, got: %s", resp.Diff)
+	}
+}
+
+func TestCompareVersions_SameVersion(t *testing.T) {
+	server := &versionServer{}
+	resp, err := server.CompareVersions(context.Background(), &pb.CompareRequest{
+		FileId:   "file-1",
+		VersionA: 3,
+		VersionB: 3,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(resp.Diff, "identical") {
+		t.Errorf("expected identical message, got: %s", resp.Diff)
+	}
+}
+
+func TestCompareVersions_VersionMissing(t *testing.T) {
+	db, mock, _ := sqlmock.New()
+	defer db.Close()
+
+	mock.ExpectQuery("SELECT version_num, file_hash, size_bytes").
+		WithArgs("file-1", int32(1), int32(9)).
+		WillReturnRows(sqlmock.NewRows([]string{
+			"version_num", "file_hash", "size_bytes", "comment", "created_at",
+		}).
+			AddRow(1, "hashA", 100, "first", time.Now()))
+
+	server := &versionServer{db: db}
+	_, err := server.CompareVersions(context.Background(), &pb.CompareRequest{
+		FileId:   "file-1",
+		VersionA: 1,
+		VersionB: 9,
+	})
+	if err == nil {
+		t.Error("expected NotFound when a version is missing")
 	}
 }

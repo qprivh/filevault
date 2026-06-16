@@ -187,6 +187,11 @@ func (gw *Gateway) handleFiles(w http.ResponseWriter, r *http.Request, userID st
 		return
 	}
 
+	if len(parts) == 2 && parts[1] == "compare" && r.Method == http.MethodGet {
+		gw.handleCompareVersions(w, r, fileID, userID)
+		return
+	}
+
 	if len(parts) == 2 && parts[1] == "revert" && r.Method == http.MethodPost {
 		gw.handleRevert(w, r, fileID, userID)
 		return
@@ -255,6 +260,26 @@ func (gw *Gateway) handleGetHistory(w http.ResponseWriter, r *http.Request, file
 		return
 	}
 	writeJSON(w, http.StatusOK, resp)
+}
+
+func (gw *Gateway) handleCompareVersions(w http.ResponseWriter, r *http.Request, fileID, userID string) {
+	q := r.URL.Query()
+	vA, _ := strconv.Atoi(q.Get("version_a"))
+	vB, _ := strconv.Atoi(q.Get("version_b"))
+	if vA <= 0 || vB <= 0 {
+		writeError(w, http.StatusBadRequest, "version_a and version_b query params required")
+		return
+	}
+	resp, err := gw.versionClient.CompareVersions(context.Background(), &versionpb.CompareRequest{
+		FileId:   fileID,
+		VersionA: int32(vA),
+		VersionB: int32(vB),
+	})
+	if err != nil {
+		handleGRPCError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]string{"diff": resp.Diff})
 }
 
 // authMiddleware — проверка JWT токена

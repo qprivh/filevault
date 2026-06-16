@@ -3,6 +3,7 @@ package main
 import (
 	"log"
 	"net"
+	"os"
 
 	pb "filevault/proto/conflict"
 
@@ -16,10 +17,16 @@ func main() {
 
 	audit := newAuditClient(getEnv("AUDIT_SERVICE", "localhost:50054"))
 
+	storageRoot := getEnv("STORAGE_ROOT", "./storage")
+	if err := os.MkdirAll(storageRoot, 0755); err != nil {
+		log.Fatalf("failed to create storage dir: %v", err)
+	}
+
 	grpcServer := grpc.NewServer()
 	pb.RegisterConflictServiceServer(grpcServer, &conflictServer{
-		db:    db,
-		audit: audit,
+		db:          db,
+		audit:       audit,
+		storageRoot: storageRoot,
 	})
 	reflection.Register(grpcServer)
 

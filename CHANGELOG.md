@@ -6,10 +6,27 @@ versioning follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
-### Planned
-- Team Service (team management, member roles)
-- Permission Service (RBAC, file sharing)
-- Conflict Service (concurrent edit resolution)
+## [0.5.0] — 2026-06-16
+
+### Added
+- `CompareVersions` RPC with SHA-256 hash and metadata diff
+- REST endpoint `GET /api/files/{id}/compare?version_a=&version_b=`
+- Permission checks in file-service (GetFile, DeleteFile) and version-service (GetHistory, Revert)
+- Conflict resolution now creates a real file version on `keep_mine` / `merged`
+- Immutable audit_logs enforced via PostgreSQL rules
+- Auto-apply `docs/schema.sql` on Docker PostgreSQL init
+- `README.md` and `CONTRIBUTING.md` (Git Flow documentation)
+- Integration tests isolated behind `-tags=integration` build tag
+
+### Fixed
+- Schema drift: `teams.created_by` renamed to `teams.owner_id` (matches team-service)
+- Gateway test mocks updated for `SearchUsers` and `ListSharedFiles` RPCs
+- Revert comment bug: `string(rune)` replaced with `fmt.Sprintf` for version >= 10
+- `go test ./...` now passes without running services
+
+### Changed
+- conflict-service shares `files_storage` volume with file-service
+- docker-compose mounts schema.sql into postgres init
 
 ## [0.4.0-alpha] — 2026-06-03
 

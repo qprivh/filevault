@@ -24,7 +24,7 @@ CREATE TABLE teams (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     name VARCHAR(255) NOT NULL,
     description TEXT,
-    created_by UUID NOT NULL REFERENCES users(id),
+    owner_id UUID NOT NULL REFERENCES users(id),
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
 
@@ -97,6 +97,11 @@ CREATE TABLE audit_logs (
     ip_address  INET,
     created_at  TIMESTAMP DEFAULT NOW()
 );
+
+-- Enforce immutability at the database level: audit logs are append-only.
+-- Any UPDATE/DELETE is silently turned into a no-op so history cannot be rewritten.
+CREATE RULE audit_logs_no_update AS ON UPDATE TO audit_logs DO INSTEAD NOTHING;
+CREATE RULE audit_logs_no_delete AS ON DELETE TO audit_logs DO INSTEAD NOTHING;
 
 
 

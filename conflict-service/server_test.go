@@ -225,12 +225,22 @@ func TestResolveConflict_KeepMine(t *testing.T) {
 	db, mock, _ := sqlmock.New()
 	defer db.Close()
 
+	mock.ExpectBegin()
+	mock.ExpectQuery("SELECT file_id, current_version, conflicting_content").
+		WithArgs("conflict-1", "user-1").
+		WillReturnRows(sqlmock.NewRows([]string{
+			"file_id", "current_version", "conflicting_content", "conflicting_hash", "status",
+		}).AddRow("file-1", 5, []byte("my content"), "myhash", "detected"))
+	mock.ExpectQuery("SELECT COALESCE").
+		WithArgs("file-1").
+		WillReturnRows(sqlmock.NewRows([]string{"coalesce"}).AddRow(5))
+	mock.ExpectExec("INSERT INTO file_versions").
+		WillReturnResult(sqlmock.NewResult(1, 1))
 	mock.ExpectExec("UPDATE conflicts").
-		WithArgs("resolved", "keep_mine", sqlmock.AnyArg(), sqlmock.AnyArg(),
-			"conflict-1", "user-1").
 		WillReturnResult(sqlmock.NewResult(0, 1))
+	mock.ExpectCommit()
 
-	server := &conflictServer{db: db}
+	server := &conflictServer{db: db, storageRoot: t.TempDir()}
 	resp, err := server.ResolveConflict(context.Background(), &pb.ResolveConflictRequest{
 		ConflictId: "conflict-1",
 		UserId:     "user-1",
@@ -241,6 +251,38 @@ func TestResolveConflict_KeepMine(t *testing.T) {
 	}
 	if !resp.Success {
 		t.Error("expected success")
+	}
+	if resp.ResolvedVersion != 6 {
+		t.Errorf("expected resolved_version 6, got %d", resp.ResolvedVersion)
+	}
+}
+
+func TestResolveConflict_KeepTheirs(t *testing.T) {
+	db, mock, _ := sqlmock.New()
+	defer db.Close()
+
+	mock.ExpectBegin()
+	mock.ExpectQuery("SELECT file_id, current_version, conflicting_content").
+		WithArgs("conflict-1", "user-1").
+		WillReturnRows(sqlmock.NewRows([]string{
+			"file_id", "current_version", "conflicting_content", "conflicting_hash", "status",
+		}).AddRow("file-1", 4, []byte("my content"), "myhash", "detected"))
+	mock.ExpectExec("UPDATE conflicts").
+		WillReturnResult(sqlmock.NewResult(0, 1))
+	mock.ExpectCommit()
+
+	server := &conflictServer{db: db, storageRoot: t.TempDir()}
+	resp, err := server.ResolveConflict(context.Background(), &pb.ResolveConflictRequest{
+		ConflictId: "conflict-1",
+		UserId:     "user-1",
+		Resolution: "keep_theirs",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// keep_theirs не создаёт новую версию — остаётся текущая
+	if resp.ResolvedVersion != 4 {
+		t.Errorf("expected resolved_version 4, got %d", resp.ResolvedVersion)
 	}
 }
 
@@ -263,10 +305,13 @@ func TestResolveConflict_NotFound(t *testing.T) {
 	db, mock, _ := sqlmock.New()
 	defer db.Close()
 
-	mock.ExpectExec("UPDATE conflicts").
-		WillReturnResult(sqlmock.NewResult(0, 0))
+	mock.ExpectBegin()
+	mock.ExpectQuery("SELECT file_id, current_version, conflicting_content").
+		WithArgs("nonexistent", "user-1").
+		WillReturnError(sql.ErrNoRows)
+	mock.ExpectRollback()
 
-	server := &conflictServer{db: db}
+	server := &conflictServer{db: db, storageRoot: t.TempDir()}
 	_, err := server.ResolveConflict(context.Background(), &pb.ResolveConflictRequest{
 		ConflictId: "nonexistent",
 		UserId:     "user-1",

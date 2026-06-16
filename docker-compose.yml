@@ -11,6 +11,7 @@ services:
       - "5432:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
+      - ./docs/schema.sql:/docker-entrypoint-initdb.d/01_schema.sql:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U postgres"]
       interval: 3s
@@ -195,8 +196,11 @@ services:
       DB_NAME: filevault
       GRPC_PORT: 50057
       AUDIT_SERVICE: filevault-audit:50054
+      STORAGE_ROOT: /app/storage
     ports:
       - "50057:50057"
+    volumes:
+      - files_storage:/app/storage
     depends_on:
       postgres:
         condition: service_healthy
