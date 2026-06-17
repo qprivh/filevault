@@ -11,6 +11,7 @@ services:
       - "5432:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
+      - ./docs/schema.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro 
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U postgres"]
       interval: 3s
@@ -31,8 +32,6 @@ services:
       JWT_SECRET: super-secret-key-change-in-prod
       GRPC_PORT: 50051
       AUDIT_SERVICE: filevault-audit:50054
-    ports:
-      - "50051:50051"
     depends_on:
       postgres:
         condition: service_healthy
@@ -54,8 +53,6 @@ services:
       STORAGE_ROOT: /app/storage
       AUDIT_SERVICE: filevault-audit:50054
       CONFLICT_SERVICE: filevault-conflicts:50057 
-    ports:
-      - "50052:50052"
     volumes:
       - files_storage:/app/storage
     depends_on:
@@ -79,8 +76,6 @@ services:
       DB_NAME: filevault
       GRPC_PORT: 50053
       AUDIT_SERVICE: filevault-audit:50054
-    ports:
-      - "50053:50053"
     depends_on:
       postgres:
         condition: service_healthy
@@ -134,8 +129,6 @@ services:
       DB_PASSWORD: postgres
       DB_NAME: filevault
       GRPC_PORT: 50054
-    ports:
-      - "50054:50054"
     depends_on:
       postgres:
         condition: service_healthy
@@ -153,8 +146,6 @@ services:
       DB_NAME: filevault
       GRPC_PORT: 50055
       AUDIT_SERVICE: filevault-audit:50054
-    ports:
-      - "50055:50055"
     depends_on:
       postgres:
         condition: service_healthy
@@ -174,8 +165,6 @@ services:
       DB_NAME: filevault
       GRPC_PORT: 50056
       AUDIT_SERVICE: filevault-audit:50054
-    ports:
-      - "50056:50056"
     depends_on:
       postgres:
         condition: service_healthy
@@ -195,8 +184,6 @@ services:
       DB_NAME: filevault
       GRPC_PORT: 50057
       AUDIT_SERVICE: filevault-audit:50054
-    ports:
-      - "50057:50057"
     depends_on:
       postgres:
         condition: service_healthy

@@ -135,7 +135,41 @@ func (s *conflictServer) ListUserConflicts(ctx context.Context, req *pb.ListUser
 
 // ===== ListFileConflicts =====
 
+// ===== ListFileConflicts =====
+
 func (s *conflictServer) ListFileConflicts(ctx context.Context, req *pb.ListFileConflictsRequest) (*pb.ListFileConflictsResponse, error) {
+
+	// 0.4 — проверка доступа: только owner или юзер с can_read
+	var ownerID string
+	var isDeleted bool
+	err := s.db.QueryRowContext(ctx,
+		`SELECT owner_id, is_deleted FROM files WHERE id = $1`,
+		req.FileId,
+	).Scan(&ownerID, &isDeleted)
+	if err == sql.ErrNoRows {
+		return nil, status.Error(codes.NotFound, "file not found")
+	}
+	if err != nil {
+		return nil, status.Error(codes.Internal, "db error checking file")
+	}
+	if isDeleted {
+		return nil, status.Error(codes.NotFound, "file not found")
+	}
+
+	if ownerID != req.UserId {
+		var canRead bool
+		err := s.db.QueryRowContext(ctx,
+			`SELECT can_read FROM permissions
+			 WHERE user_id = $1 AND resource_id = $2 AND resource_type = 'file'`,
+			req.UserId, req.FileId,
+		).Scan(&canRead)
+		if err == sql.ErrNoRows || (err == nil && !canRead) {
+			return nil, status.Error(codes.PermissionDenied, "no access to this file")
+		}
+		if err != nil && err != sql.ErrNoRows {
+			return nil, status.Error(codes.Internal, "db error checking permissions")
+		}
+	}
 
 	rows, err := s.db.QueryContext(ctx,
 		`SELECT id, file_id, user_id, based_on_version, current_version,

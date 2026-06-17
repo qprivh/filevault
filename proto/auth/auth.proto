@@ -2,7 +2,7 @@ syntax = "proto3";
 
 package auth;
 
-option go_package = "github.com/team/filevault/proto/auth";
+option go_package = "filevault/proto/auth";
 
 service AuthService {
     rpc Register(RegisterRequest)      returns (RegisterResponse);

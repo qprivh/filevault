@@ -1,8 +1,12 @@
 package main
 
 import (
+	"context"
 	"log"
 	"net"
+	"os"
+	"os/signal"
+	"syscall"
 
 	pb "filevault/proto/audit"
 
@@ -13,6 +17,21 @@ import (
 func main() {
 	db := connectDB()
 	defer db.Close()
+
+	// 0.7 — Запускаем outbox worker
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	worker := NewOutboxWorker(db)
+	go worker.Run(ctx)
+
+	// Graceful shutdown при SIGTERM/SIGINT
+	sigCh := make(chan os.Signal, 1)
+	signal.Notify(sigCh, syscall.SIGINT, syscall.SIGTERM)
+	go func() {
+		<-sigCh
+		log.Printf("shutdown signal received")
+		cancel()
+	}()
 
 	grpcServer := grpc.NewServer()
 	pb.RegisterAuditServiceServer(grpcServer, &auditServer{db: db})

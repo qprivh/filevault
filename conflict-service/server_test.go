@@ -193,12 +193,17 @@ func TestListUserConflicts_StatusFilter(t *testing.T) {
 }
 
 // ===== ListFileConflicts =====
-
 func TestListFileConflicts_Success(t *testing.T) {
 	db, mock, _ := sqlmock.New()
 	defer db.Close()
 
-	mock.ExpectQuery("SELECT").
+	// 0.4 — Owner check passes
+	mock.ExpectQuery(`SELECT owner_id, is_deleted FROM files WHERE id`).
+		WithArgs("file-1").
+		WillReturnRows(sqlmock.NewRows([]string{"owner_id", "is_deleted"}).
+			AddRow("u1", false))
+
+	mock.ExpectQuery(`SELECT id, file_id`).
 		WithArgs("file-1").
 		WillReturnRows(sqlmock.NewRows([]string{
 			"id", "file_id", "user_id", "based_on_version", "current_version",
@@ -216,6 +221,44 @@ func TestListFileConflicts_Success(t *testing.T) {
 	}
 	if len(resp.Conflicts) != 1 {
 		t.Errorf("expected 1, got %d", len(resp.Conflicts))
+	}
+}
+
+// 0.4 — Non-owner cannot list file conflicts
+func TestListFileConflicts_AccessDenied_NotOwner(t *testing.T) {
+	db, mock, _ := sqlmock.New()
+	defer db.Close()
+
+	mock.ExpectQuery(`SELECT owner_id, is_deleted FROM files WHERE id`).
+		WithArgs("file-1").
+		WillReturnRows(sqlmock.NewRows([]string{"owner_id", "is_deleted"}).
+			AddRow("alice", false))
+
+	server := &conflictServer{db: db}
+	_, err := server.ListFileConflicts(context.Background(), &pb.ListFileConflictsRequest{
+		FileId: "file-1",
+		UserId: "bob",
+	})
+	if err == nil {
+		t.Error("expected PermissionDenied for non-owner")
+	}
+}
+
+func TestListFileConflicts_FileNotFound(t *testing.T) {
+	db, mock, _ := sqlmock.New()
+	defer db.Close()
+
+	mock.ExpectQuery(`SELECT owner_id, is_deleted FROM files WHERE id`).
+		WithArgs("missing").
+		WillReturnError(sql.ErrNoRows)
+
+	server := &conflictServer{db: db}
+	_, err := server.ListFileConflicts(context.Background(), &pb.ListFileConflictsRequest{
+		FileId: "missing",
+		UserId: "u1",
+	})
+	if err == nil {
+		t.Error("expected NotFound")
 	}
 }
 

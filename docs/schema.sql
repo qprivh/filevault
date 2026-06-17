@@ -24,7 +24,7 @@ CREATE TABLE teams (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     name VARCHAR(255) NOT NULL,
     description TEXT,
-    created_by UUID NOT NULL REFERENCES users(id),
+    owner_id UUID NOT NULL REFERENCES users(id),
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
 
@@ -128,6 +128,26 @@ CREATE INDEX idx_conflicts_file_id    ON conflicts(file_id);
 CREATE INDEX idx_conflicts_user_id    ON conflicts(user_id);
 CREATE INDEX idx_conflicts_status     ON conflicts(status);
 CREATE INDEX idx_conflicts_detected   ON conflicts(detected_at DESC);
+
+
+-- ============================================
+-- AUDIT OUTBOX (transactional audit pattern)
+-- ============================================
+-- Services write events here within their own transactions.
+-- A worker in audit-service polls and transfers to audit_logs.
+CREATE TABLE audit_outbox (
+    id           UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    user_id      UUID NOT NULL,
+    action       VARCHAR(50) NOT NULL,
+    resource_id  UUID,
+    details      JSONB,
+    created_at   TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    processed_at TIMESTAMP
+);
+
+CREATE INDEX idx_outbox_pending
+  ON audit_outbox(created_at)
+  WHERE processed_at IS NULL;
 
 -- ============================================
 -- INDEXES

@@ -23,13 +23,14 @@ func fileClient(t *testing.T) pb.FileServiceClient {
 
 func TestFileUploadAndGet(t *testing.T) {
 	client := fileClient(t)
+	userID := testUser(t)
 	ctx := context.Background()
 
 	// Upload
 	uploadResp, err := client.UploadFile(ctx, &pb.UploadRequest{
 		Filename: "integration_test.txt",
 		Content:  []byte("integration test content"),
-		UserId:   "aa7b961d-2fbf-4609-b456-d8704183d204",
+		UserId:   userID,
 		Comment:  "integration test",
 	})
 	if err != nil {
@@ -46,7 +47,7 @@ func TestFileUploadAndGet(t *testing.T) {
 	// GetFile
 	getResp, err := client.GetFile(ctx, &pb.GetFileRequest{
 		FileId: uploadResp.FileId,
-		UserId: "aa7b961d-2fbf-4609-b456-d8704183d204",
+		UserId: userID,
 	})
 	if err != nil {
 		t.Fatalf("GetFile failed: %v", err)
@@ -59,6 +60,7 @@ func TestFileUploadAndGet(t *testing.T) {
 
 func TestFileDeduplication(t *testing.T) {
 	client := fileClient(t)
+	userID := testUser(t)
 	ctx := context.Background()
 
 	content := []byte("duplicate content for dedup test")
@@ -66,7 +68,7 @@ func TestFileDeduplication(t *testing.T) {
 	upload1, err := client.UploadFile(ctx, &pb.UploadRequest{
 		Filename: "file_a.txt",
 		Content:  content,
-		UserId:   "aa7b961d-2fbf-4609-b456-d8704183d204",
+		UserId:   userID,
 	})
 	if err != nil {
 		t.Fatalf("first upload failed: %v", err)
@@ -75,7 +77,7 @@ func TestFileDeduplication(t *testing.T) {
 	upload2, err := client.UploadFile(ctx, &pb.UploadRequest{
 		Filename: "file_b.txt",
 		Content:  content,
-		UserId:   "aa7b961d-2fbf-4609-b456-d8704183d204",
+		UserId:   userID,
 	})
 	if err != nil {
 		t.Fatalf("second upload failed: %v", err)
@@ -92,12 +94,13 @@ func TestFileDeduplication(t *testing.T) {
 
 func TestFileDelete(t *testing.T) {
 	client := fileClient(t)
+	userID := testUser(t)
 	ctx := context.Background()
 
 	upload, err := client.UploadFile(ctx, &pb.UploadRequest{
 		Filename: "to_delete.txt",
 		Content:  []byte("delete me"),
-		UserId:   "aa7b961d-2fbf-4609-b456-d8704183d204",
+		UserId:   userID,
 	})
 	if err != nil {
 		t.Fatalf("upload failed: %v", err)
@@ -105,7 +108,7 @@ func TestFileDelete(t *testing.T) {
 
 	delResp, err := client.DeleteFile(ctx, &pb.DeleteFileRequest{
 		FileId: upload.FileId,
-		UserId: "aa7b961d-2fbf-4609-b456-d8704183d204",
+		UserId: userID,
 	})
 	if err != nil {
 		t.Fatalf("delete failed: %v", err)
