@@ -13,10 +13,10 @@ import (
 
 // Helper — мокирует успешную проверку доступа (user является owner-ом)
 func expectAccessGrantedAsOwner(mock sqlmock.Sqlmock, fileID, userID string) {
-	mock.ExpectQuery(`SELECT owner_id, is_deleted FROM files WHERE id`).
+	mock.ExpectQuery(`SELECT owner_id, team_id, is_deleted FROM files WHERE id`).
 		WithArgs(fileID).
-		WillReturnRows(sqlmock.NewRows([]string{"owner_id", "is_deleted"}).
-			AddRow(userID, false))
+		WillReturnRows(sqlmock.NewRows([]string{"owner_id", "team_id", "is_deleted"}).
+			AddRow(userID, nil, false))
 }
 
 func TestGetHistory_Success(t *testing.T) {
@@ -128,7 +128,7 @@ func TestGetHistory_FileNotFound(t *testing.T) {
 	db, mock, _ := sqlmock.New()
 	defer db.Close()
 
-	mock.ExpectQuery(`SELECT owner_id, is_deleted FROM files WHERE id`).
+	mock.ExpectQuery(`SELECT owner_id, team_id, is_deleted FROM files WHERE id`).
 		WithArgs("missing").
 		WillReturnError(sql.ErrNoRows)
 
@@ -147,10 +147,10 @@ func TestGetHistory_AccessDenied_NoPermission(t *testing.T) {
 	defer db.Close()
 
 	// Owner — другой юзер
-	mock.ExpectQuery(`SELECT owner_id, is_deleted FROM files WHERE id`).
+	mock.ExpectQuery(`SELECT owner_id, team_id, is_deleted FROM files WHERE id`).
 		WithArgs("file-1").
-		WillReturnRows(sqlmock.NewRows([]string{"owner_id", "is_deleted"}).
-			AddRow("other-user", false))
+		WillReturnRows(sqlmock.NewRows([]string{"owner_id", "team_id", "is_deleted"}).
+			AddRow("other-user", nil, false))
 
 	// Permissions нет
 	mock.ExpectQuery(`SELECT can_read, can_write FROM permissions`).
@@ -171,10 +171,15 @@ func TestGetHistory_AccessGranted_ViaPermission(t *testing.T) {
 	db, mock, _ := sqlmock.New()
 	defer db.Close()
 
-	mock.ExpectQuery(`SELECT owner_id, is_deleted FROM files WHERE id`).
+	mock.ExpectQuery(`SELECT owner_id, team_id, is_deleted FROM files WHERE id`).
 		WithArgs("file-1").
-		WillReturnRows(sqlmock.NewRows([]string{"owner_id", "is_deleted"}).
-			AddRow("alice", false))
+		WillReturnRows(sqlmock.NewRows([]string{"owner_id", "team_id", "is_deleted"}).
+			AddRow("alice", nil, false))
+
+	// No team linkage — fall through to permissions
+	mock.ExpectQuery(`FROM team_file_links tfl`).
+		WithArgs("file-1", "bob").
+		WillReturnError(sql.ErrNoRows)
 
 	mock.ExpectQuery(`SELECT can_read, can_write FROM permissions`).
 		WithArgs("bob", "file-1").
@@ -307,10 +312,10 @@ func TestRevertToVersion_AccessDenied_ReadOnly(t *testing.T) {
 	db, mock, _ := sqlmock.New()
 	defer db.Close()
 
-	mock.ExpectQuery(`SELECT owner_id, is_deleted FROM files WHERE id`).
+	mock.ExpectQuery(`SELECT owner_id, team_id, is_deleted FROM files WHERE id`).
 		WithArgs("file-1").
-		WillReturnRows(sqlmock.NewRows([]string{"owner_id", "is_deleted"}).
-			AddRow("alice", false))
+		WillReturnRows(sqlmock.NewRows([]string{"owner_id", "team_id", "is_deleted"}).
+			AddRow("alice", nil, false))
 
 	// Bob имеет только read, не может revert
 	mock.ExpectQuery(`SELECT can_read, can_write FROM permissions`).
@@ -341,5 +346,56 @@ func TestCompareVersions_NotImplemented(t *testing.T) {
 	}
 	if resp.Diff == "" {
 		t.Error("expected some diff string")
+	}
+}
+
+func TestGetHistory_TeamViewer_CanRead(t *testing.T) {
+	db, mock, _ := sqlmock.New()
+	defer db.Close()
+
+	mock.ExpectQuery(`SELECT owner_id, team_id, is_deleted FROM files WHERE id`).
+		WithArgs("file-1").
+		WillReturnRows(sqlmock.NewRows([]string{"owner_id", "team_id", "is_deleted"}).
+			AddRow("owner-id", "team-1", false))
+
+	mock.ExpectQuery(`FROM team_file_links tfl`).WithArgs("file-1", "viewer-user").
+		WillReturnRows(sqlmock.NewRows([]string{"role"}).AddRow("viewer"))
+
+	mock.ExpectQuery(`SELECT id, version_num, uploaded_by, comment, size_bytes, created_at`).
+		WithArgs("file-1").
+		WillReturnRows(sqlmock.NewRows([]string{"id", "version_num", "uploaded_by", "comment", "size_bytes", "created_at"}).
+			AddRow("v1", 1, "owner-id", "initial", 100, time.Now()))
+
+	server := &versionServer{db: db}
+	resp, err := server.GetHistory(context.Background(), &pb.GetHistoryRequest{
+		FileId: "file-1", UserId: "viewer-user",
+	})
+	if err != nil {
+		t.Fatal("team viewer should be able to read history, got:", err)
+	}
+	if len(resp.Versions) != 1 {
+		t.Errorf("expected 1 version, got %d", len(resp.Versions))
+	}
+}
+
+func TestRevertToVersion_TeamViewer_Denied(t *testing.T) {
+	db, mock, _ := sqlmock.New()
+	defer db.Close()
+
+	mock.ExpectQuery(`SELECT owner_id, team_id, is_deleted FROM files WHERE id`).
+		WithArgs("file-1").
+		WillReturnRows(sqlmock.NewRows([]string{"owner_id", "team_id", "is_deleted"}).
+			AddRow("owner-id", "team-1", false))
+
+	// User is a team viewer — can NOT write
+	mock.ExpectQuery(`FROM team_file_links tfl`).WithArgs("file-1", "viewer-user").
+		WillReturnRows(sqlmock.NewRows([]string{"role"}).AddRow("viewer"))
+
+	server := &versionServer{db: db}
+	_, err := server.RevertToVersion(context.Background(), &pb.RevertRequest{
+		FileId: "file-1", VersionNum: 1, UserId: "viewer-user",
+	})
+	if err == nil {
+		t.Error("team viewer should NOT be able to revert (write)")
 	}
 }

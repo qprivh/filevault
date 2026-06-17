@@ -154,6 +154,62 @@
       </div>
     </div>
 
+    <!-- ============ TEAM VIEW SECTION ============ -->
+    <div id="section-team-view" style="display:none">
+      <div class="team-view-header">
+        <button class="back-btn" onclick="showSection('teams')">← Back to Teams</button>
+        <div class="team-view-title">
+          <div class="team-name" id="team-view-name"></div>
+          <div class="team-desc" id="team-view-desc"></div>
+        </div>
+      </div>
+
+      <div class="team-tabs">
+        <button class="team-tab active" id="team-tab-files" onclick="switchTeamTab('files')">📁 Files</button>
+        <button class="team-tab" id="team-tab-settings" onclick="switchTeamTab('settings')">⚙️ Settings</button>
+      </div>
+
+      <!-- Files tab -->
+      <div id="team-view-files">
+        <div class="page-header" style="margin-top:16px;">
+          <div></div>
+          <button class="upload-btn" onclick="uploadToCurrentTeam()">+ Upload to Team</button>
+        </div>
+        <div class="files-grid" id="team-files-grid"></div>
+        <div class="empty-state" id="team-files-empty" style="display:none">
+          <div class="big">📭</div>
+          <p>No files in this team yet.</p>
+        </div>
+      </div>
+
+      <!-- Settings tab -->
+      <div id="team-view-settings" style="display:none">
+        <div class="settings-block">
+          <div class="settings-block-title">Members <span id="team-members-count"></span></div>
+          <div id="team-members-list"></div>
+        </div>
+
+        <div class="settings-block">
+          <div class="settings-block-title">Add Member</div>
+          <div class="form-group" style="position:relative;">
+            <label>Search by email or username</label>
+            <input type="text" id="user-search-input" placeholder="alice or alice@..." autocomplete="off" oninput="searchUsers(this.value)" />
+            <div id="user-search-results" style="display:none;position:absolute;top:100%;left:0;right:0;background:var(--surface2);border:1px solid var(--border);border-radius:8px;max-height:200px;overflow-y:auto;z-index:10;margin-top:4px;"></div>
+            <input type="hidden" id="add-member-id" />
+          </div>
+          <div class="form-group">
+            <label>Role</label>
+            <select id="add-member-role" style="width:100%;background:var(--bg);border:1px solid var(--border);color:var(--text);padding:12px 14px;border-radius:8px;font-family:var(--mono);font-size:14px;">
+              <option value="viewer">viewer</option>
+              <option value="editor">editor</option>
+              <option value="admin">admin</option>
+            </select>
+          </div>
+          <button class="btn-primary" onclick="submitAddMember()" style="width:auto; min-width:160px;">Add Member</button>
+        </div>
+      </div>
+    </div>
+
     <!-- ============ CONFLICTS SECTION ============ -->
     <div id="section-conflicts" style="display:none">
       <div class="page-header">

@@ -112,6 +112,10 @@ func (s *fileServer) UploadFile(ctx context.Context, req *pb.UploadRequest) (*pb
 		if lastHash == fileHash {
 			s.audit.LogTx(ctx, tx, req.UserId, "upload_duplicate", fileID,
 				`{"filename":"`+req.Filename+`"}`)
+			// 1.1 — link to team if uploaded to team context
+			if err := linkToTeam(ctx, tx, req.TeamId, fileID, req.UserId); err != nil {
+				return nil, status.Error(codes.Internal, "failed to link file to team")
+			}
 			if err := tx.Commit(); err != nil {
 				return nil, status.Error(codes.Internal, "commit failed")
 			}
@@ -168,7 +172,9 @@ func (s *fileServer) UploadFile(ctx context.Context, req *pb.UploadRequest) (*pb
 
 		s.audit.LogTx(ctx, tx, req.UserId, "upload_new_version", fileID,
 			`{"filename":"`+req.Filename+`","version":`+itoa(int(newVersion))+`}`)
-
+		if err := linkToTeam(ctx, tx, req.TeamId, fileID, req.UserId); err != nil {
+			return nil, status.Error(codes.Internal, "failed to link file to team")
+		}
 		if err := tx.Commit(); err != nil {
 			return nil, status.Error(codes.Internal, "commit failed")
 		}
@@ -201,14 +207,11 @@ func (s *fileServer) UploadFile(ctx context.Context, req *pb.UploadRequest) (*pb
 		).Scan(&duplicateOf)
 	}
 
-	var teamID *string
-	if req.TeamId != "" {
-		teamID = &req.TeamId
-	}
+	// Новый файл создаётся как personal (team_id остаётся NULL).
 	err = tx.QueryRowContext(ctx,
-		`INSERT INTO files (name, owner_id, team_id)
-		 VALUES ($1, $2, $3) RETURNING id`,
-		req.Filename, req.UserId, teamID,
+		`INSERT INTO files (name, owner_id)
+                 VALUES ($1, $2) RETURNING id`,
+		req.Filename, req.UserId,
 	).Scan(&fileID)
 	if err != nil {
 		return nil, status.Error(codes.Internal, "failed to create file record")
@@ -216,12 +219,16 @@ func (s *fileServer) UploadFile(ctx context.Context, req *pb.UploadRequest) (*pb
 
 	_, err = tx.ExecContext(ctx,
 		`INSERT INTO file_versions (file_id, version_num, file_path, file_hash, size_bytes, uploaded_by, comment)
-		 VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+                 VALUES ($1, $2, $3, $4, $5, $6, $7)`,
 		fileID, 1, filePath, fileHash, int64(len(req.Content)),
 		req.UserId, req.Comment,
 	)
 	if err != nil {
 		return nil, status.Error(codes.Internal, "failed to create version")
+	}
+
+	if err := linkToTeam(ctx, tx, req.TeamId, fileID, req.UserId); err != nil {
+		return nil, status.Error(codes.Internal, "failed to link file to team")
 	}
 
 	// 0.7 — Аудит в транзакции
@@ -260,6 +267,78 @@ func advisoryLockKey(userID, filename string) int64 {
 	return k
 }
 
+// checkFileAccess — проверяет права user на файл.
+// needWrite=false → достаточно read. needWrite=true → нужен write.
+// Возвращает nil если доступ есть, иначе gRPC error.
+func (s *fileServer) checkFileAccess(ctx context.Context, fileID, userID string, needWrite bool) error {
+	var ownerID string
+	var teamID sql.NullString
+	var isDeleted bool
+	err := s.db.QueryRowContext(ctx,
+		`SELECT owner_id, team_id, is_deleted FROM files WHERE id = $1`,
+		fileID,
+	).Scan(&ownerID, &teamID, &isDeleted)
+	if err == sql.ErrNoRows || (err == nil && isDeleted) {
+		return status.Error(codes.NotFound, "file not found")
+	}
+	if err != nil {
+		return status.Error(codes.Internal, "db error")
+	}
+
+	// Owner — full access
+	if ownerID == userID {
+		return nil
+	}
+
+	// Team-linked file — check membership in ANY team this file is linked to
+	{
+		var role string
+		err := s.db.QueryRowContext(ctx,
+			`SELECT tm.role
+			 FROM team_file_links tfl
+			 JOIN team_members tm ON tm.team_id = tfl.team_id
+			 WHERE tfl.file_id = $1 AND tm.user_id = $2
+			 ORDER BY CASE tm.role WHEN 'admin' THEN 0 WHEN 'editor' THEN 1 ELSE 2 END
+			 LIMIT 1`,
+			fileID, userID,
+		).Scan(&role)
+		if err == nil {
+			if needWrite {
+				if role == "admin" || role == "editor" {
+					return nil
+				}
+				return status.Error(codes.PermissionDenied, "write access requires editor or admin role")
+			}
+			return nil
+		}
+		if err != sql.ErrNoRows {
+			return status.Error(codes.Internal, "db error")
+		}
+		// fall through to permissions check
+	}
+
+	// Personal share via permissions
+	var canRead, canWrite bool
+	err = s.db.QueryRowContext(ctx,
+		`SELECT can_read, can_write FROM permissions
+		 WHERE resource_id = $1 AND user_id = $2 AND resource_type = 'file'`,
+		fileID, userID,
+	).Scan(&canRead, &canWrite)
+	if err == sql.ErrNoRows {
+		return status.Error(codes.PermissionDenied, "no access to this file")
+	}
+	if err != nil {
+		return status.Error(codes.Internal, "db error")
+	}
+	if needWrite && !canWrite {
+		return status.Error(codes.PermissionDenied, "write access denied")
+	}
+	if !canRead {
+		return status.Error(codes.PermissionDenied, "read access denied")
+	}
+	return nil
+}
+
 func (s *fileServer) resolveFilePath(content []byte, hash, filename, existingPath string, hashExists bool) (string, error) {
 	if hashExists {
 		return existingPath, nil
@@ -270,6 +349,9 @@ func (s *fileServer) resolveFilePath(content []byte, hash, filename, existingPat
 func (s *fileServer) GetFile(ctx context.Context, req *pb.GetFileRequest) (*pb.GetFileResponse, error) {
 	var filename, filePath string
 	var versionNum int32
+	if err := s.checkFileAccess(ctx, req.FileId, req.UserId, false); err != nil {
+		return nil, err
+	}
 	err := s.db.QueryRowContext(ctx,
 		`SELECT f.name, fv.file_path, fv.version_num
 		 FROM files f
@@ -308,8 +390,17 @@ func (s *fileServer) DeleteFile(ctx context.Context, req *pb.DeleteFileRequest) 
 		}
 	}()
 
+	// owner OR team admin can delete
 	result, err := tx.ExecContext(ctx,
-		"UPDATE files SET is_deleted = true, updated_at = $1 WHERE id = $2 AND owner_id = $3",
+		`UPDATE files SET is_deleted = true, updated_at = $1
+		 WHERE id = $2 AND is_deleted = false
+		   AND (
+		     owner_id = $3
+		     OR EXISTS (
+		       SELECT 1 FROM team_members tm
+		       WHERE tm.team_id = files.team_id AND tm.user_id = $3 AND tm.role = 'admin'
+		     )
+		   )`,
 		time.Now(), req.FileId, req.UserId,
 	)
 	if err != nil {
@@ -330,18 +421,51 @@ func (s *fileServer) DeleteFile(ctx context.Context, req *pb.DeleteFileRequest) 
 	return &pb.DeleteFileResponse{Success: true, Message: "file deleted"}, nil
 }
 
+// ListFiles — список файлов пользователя.
+// Если team_id указан: возвращает файлы команды (требует membership).
+// Иначе: личные файлы пользователя (owner=user, team_id IS NULL).
 func (s *fileServer) ListFiles(ctx context.Context, req *pb.ListFilesRequest) (*pb.ListFilesResponse, error) {
-	rows, err := s.db.QueryContext(ctx,
-		`SELECT f.id, f.name, fv.version_num, fv.size_bytes, f.owner_id
-		 FROM files f
-		 JOIN file_versions fv ON fv.file_id = f.id
-		 WHERE f.owner_id = $1 AND f.is_deleted = false
-		 AND fv.version_num = (
-		   SELECT MAX(version_num) FROM file_versions WHERE file_id = f.id
-		 )
-		 ORDER BY f.created_at DESC`,
-		req.UserId,
-	)
+	var rows *sql.Rows
+	var err error
+
+	if req.TeamId != "" {
+		// Сначала проверим что user — member команды
+		var role string
+		memberErr := s.db.QueryRowContext(ctx,
+			`SELECT role FROM team_members WHERE team_id = $1 AND user_id = $2`,
+			req.TeamId, req.UserId,
+		).Scan(&role)
+		if memberErr == sql.ErrNoRows {
+			return nil, status.Error(codes.PermissionDenied, "not a member of this team")
+		}
+		if memberErr != nil {
+			return nil, status.Error(codes.Internal, "db error checking team membership")
+		}
+
+		// Файлы команды — через team_file_links (reference semantics)
+		rows, err = s.db.QueryContext(ctx,
+			`SELECT f.id, f.name, fv.version_num, fv.size_bytes, f.owner_id
+			 FROM files f
+			 JOIN team_file_links tfl ON tfl.file_id = f.id
+			 JOIN file_versions fv ON fv.file_id = f.id
+			 WHERE tfl.team_id = $1 AND f.is_deleted = false
+			   AND fv.version_num = (SELECT MAX(version_num) FROM file_versions WHERE file_id = f.id)
+			 ORDER BY tfl.added_at DESC`,
+			req.TeamId,
+		)
+	} else {
+		// Личные файлы: owner=user И НЕ привязаны к команде
+		rows, err = s.db.QueryContext(ctx,
+			`SELECT f.id, f.name, fv.version_num, fv.size_bytes, f.owner_id
+			 FROM files f
+			 JOIN file_versions fv ON fv.file_id = f.id
+			 WHERE f.owner_id = $1 AND f.team_id IS NULL AND f.is_deleted = false
+			   AND fv.version_num = (SELECT MAX(version_num) FROM file_versions WHERE file_id = f.id)
+			 ORDER BY f.created_at DESC`,
+			req.UserId,
+		)
+	}
+
 	if err != nil {
 		return nil, status.Error(codes.Internal, "db error")
 	}
@@ -403,4 +527,18 @@ func (s *fileServer) ListSharedFiles(ctx context.Context, req *pb.ListSharedFile
 		files = append(files, f)
 	}
 	return &pb.ListSharedFilesResponse{Files: files}, nil
+}
+
+// linkToTeam — добавляет файл в команду через team_file_links (idempotent).
+func linkToTeam(ctx context.Context, tx *sql.Tx, teamID, fileID, addedBy string) error {
+	if teamID == "" {
+		return nil
+	}
+	_, err := tx.ExecContext(ctx,
+		`INSERT INTO team_file_links (team_id, file_id, added_by)
+		 VALUES ($1, $2, $3)
+		 ON CONFLICT (team_id, file_id) DO NOTHING`,
+		teamID, fileID, addedBy,
+	)
+	return err
 }

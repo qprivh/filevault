@@ -146,6 +146,7 @@ func (gw *Gateway) handleUpload(w http.ResponseWriter, r *http.Request, userID s
 		Content:        content,
 		UserId:         userID,
 		Comment:        r.FormValue("comment"),
+		TeamId:         r.FormValue("team_id"),
 		BasedOnVersion: basedOn,
 	})
 	if err != nil {
@@ -203,8 +204,10 @@ func (gw *Gateway) handleFiles(w http.ResponseWriter, r *http.Request, userID st
 }
 
 func (gw *Gateway) handleListFiles(w http.ResponseWriter, r *http.Request, userID string) {
+	teamID := r.URL.Query().Get("team_id")
 	resp, err := gw.fileClient.ListFiles(context.Background(), &filepb.ListFilesRequest{
 		UserId: userID,
+		TeamId: teamID,
 	})
 	if err != nil {
 		handleGRPCError(w, err)

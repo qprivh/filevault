@@ -1,7 +1,6 @@
 // ============ UI HELPERS ============
-
 function showSection(name) {
-  const sections = ['files', 'upload', 'shared', 'teams', 'conflicts'];
+  const sections = ['files', 'upload', 'shared', 'teams', 'conflicts', 'team-view'];
   sections.forEach(s => {
     const el = document.getElementById('section-' + s);
     if (el) el.style.display = 'none';
@@ -13,7 +12,12 @@ function showSection(name) {
   document.querySelectorAll('.sidebar-item').forEach(item => item.classList.remove('active'));
   const items = document.querySelectorAll('.sidebar-item');
   const sectionMap = { files: 0, upload: 1, shared: 2, teams: 3, conflicts: 4 };
-  if (items[sectionMap[name]]) items[sectionMap[name]].classList.add('active');
+  // team-view does NOT activate any sidebar item (it's a sub-view of Teams)
+  if (sectionMap[name] !== undefined && items[sectionMap[name]]) {
+    items[sectionMap[name]].classList.add('active');
+  } else if (name === 'team-view' && items[3]) {
+    items[3].classList.add('active'); // keep Teams highlighted
+  }
 
   if (name === 'files')     loadFiles();
   if (name === 'shared')    loadShared();
