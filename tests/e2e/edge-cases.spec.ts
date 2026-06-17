@@ -174,13 +174,39 @@ test.describe('History Modal', () => {
     await expect(page.locator('#history-modal')).not.toHaveClass(/open/);
   });
 
-    test.skip('history modal shows version info', async ({ page }) => {
-    await login(page);
-    await page.locator('button:has-text("History")').first().click();
-    await expect(page.locator('#history-modal .modal-title')).toBeVisible();
-    const hasVersions = await page.locator('.version-item').count();
-    const hasEmpty = await page.locator('text=/No versions/i').count();
-    expect(hasVersions + hasEmpty).toBeGreaterThan(0);
+   test('history modal shows version info', async ({ page }) => {
+        await login(page);
+        const filename = `history_${Date.now()}.txt`;
+
+        // Загружаем свой собственный файл — гарантирует наличие истории
+        await page.click('text=Upload');
+        await page.locator('input[type="file"]').setInputFiles({
+            name: filename,
+            mimeType: 'text/plain',
+            buffer: Buffer.from('v1 content'),
+        });
+        await page.locator('#upload-submit-btn').click();
+
+        // После upload автоматически открывается history modal — закроем
+        await expect(page.locator('#history-modal')).toHaveClass(/open/, { timeout: 10000 });
+        await page.locator('#history-modal .modal-close').click();
+        await expect(page.locator('#history-modal')).not.toHaveClass(/open/);
+
+        // Идём на My Files и кликаем History именно на нашей карточке
+        await page.click('text=My Files');
+        const fileCard = page.locator(`.file-card:has-text("${filename}")`).first();
+        await expect(fileCard).toBeVisible({ timeout: 5000 });
+        await fileCard.locator('button:has-text("History")').click();
+
+        // Ждём контент в модалке
+        await expect(page.locator('#history-modal .modal-title')).toBeVisible();
+        await page.waitForFunction(() => {
+            const list = document.getElementById('history-list');
+            return list && list.innerHTML.trim().length > 0;
+        }, { timeout: 8000 });
+
+        const versions = await page.locator('.version-item').count();
+        expect(versions).toBeGreaterThan(0);
     });
 
 });
