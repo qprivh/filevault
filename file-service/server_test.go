@@ -119,8 +119,10 @@ func TestGetFile_NotFound(t *testing.T) {
 func TestDeleteFile_Success(t *testing.T) {
 	db, mock, _ := sqlmock.New()
 	defer db.Close()
+	mock.ExpectBegin()
 	mock.ExpectExec("UPDATE files SET is_deleted").
 		WillReturnResult(sqlmock.NewResult(0, 1))
+	mock.ExpectCommit()
 	server := &fileServer{db: db, storageRoot: t.TempDir()}
 	resp, err := server.DeleteFile(context.Background(), &pb.DeleteFileRequest{
 		FileId: "file-uuid", UserId: "owner-uuid",
@@ -136,8 +138,10 @@ func TestDeleteFile_Success(t *testing.T) {
 func TestDeleteFile_NotOwner(t *testing.T) {
 	db, mock, _ := sqlmock.New()
 	defer db.Close()
+	mock.ExpectBegin()
 	mock.ExpectExec("UPDATE files SET is_deleted").
 		WillReturnResult(sqlmock.NewResult(0, 0))
+	mock.ExpectRollback()
 	server := &fileServer{db: db, storageRoot: t.TempDir()}
 	_, err := server.DeleteFile(context.Background(), &pb.DeleteFileRequest{
 		FileId: "file-uuid", UserId: "not-owner",

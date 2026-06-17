@@ -2,49 +2,68 @@ package main
 
 import (
 	"context"
+	"database/sql"
 	"log"
-	"time"
-
-	pb "filevault/proto/audit"
-
-	"google.golang.org/grpc"
-	"google.golang.org/grpc/credentials/insecure"
 )
 
-type AuditClient struct {
-	client pb.AuditServiceClient
-}
+// AuditClient теперь пишет события в audit_outbox в той же транзакции,
+// что и основная операция. Гарантирует at-least-once delivery:
+// если tx откатилась — событие не появится; если commit прошёл —
+// событие гарантированно попадёт в очередь, и worker в audit-service
+// его обработает.
+type AuditClient struct{}
 
 func newAuditClient(addr string) *AuditClient {
-	if addr == "" {
-		return nil
-	}
-	conn, err := grpc.NewClient(addr,
-		grpc.WithTransportCredentials(insecure.NewCredentials()),
-	)
-	if err != nil {
-		log.Printf("audit client connection failed: %v", err)
-		return nil
-	}
-	return &AuditClient{client: pb.NewAuditServiceClient(conn)}
+	// Параметр addr больше не нужен, но оставлен для совместимости с main.go.
+	// Раньше здесь открывалось gRPC соединение.
+	_ = addr
+	return &AuditClient{}
 }
 
-// Log — отправляет лог асинхронно, не блокирует
-func (a *AuditClient) Log(userID, action, resourceID, details string) {
-	if a == nil {
+// LogTx — записывает событие в outbox через переданную транзакцию.
+// Используется внутри транзакционных операций (Upload, etc.)
+func (a *AuditClient) LogTx(ctx context.Context, tx *sql.Tx, userID, action, resourceID, details string) {
+	if a == nil || tx == nil {
 		return
 	}
-	go func() {
-		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
-		defer cancel()
-		_, err := a.client.LogAction(ctx, &pb.LogActionRequest{
-			UserId:     userID,
-			Action:     action,
-			ResourceId: resourceID,
-			Details:    details,
-		})
-		if err != nil {
-			log.Printf("audit log failed: %v", err)
-		}
-	}()
+	var resID interface{}
+	if resourceID != "" {
+		resID = resourceID
+	}
+	if details == "" {
+		details = "{}"
+	}
+	_, err := tx.ExecContext(ctx,
+		`INSERT INTO audit_outbox (user_id, action, resource_id, details)
+		 VALUES ($1, $2, $3, $4::jsonb)`,
+		userID, action, resID, details,
+	)
+	if err != nil {
+		// Не фейлим основную операцию — но логируем.
+		// Если tx позже откатится по другой причине, эта вставка тоже откатится.
+		log.Printf("audit outbox insert failed: %v", err)
+	}
+}
+
+// Log — для случаев когда транзакции нет (read-only операции).
+// Использует переданный db напрямую — не транзакционно.
+func (a *AuditClient) Log(ctx context.Context, db *sql.DB, userID, action, resourceID, details string) {
+	if a == nil || db == nil {
+		return
+	}
+	var resID interface{}
+	if resourceID != "" {
+		resID = resourceID
+	}
+	if details == "" {
+		details = "{}"
+	}
+	_, err := db.ExecContext(ctx,
+		`INSERT INTO audit_outbox (user_id, action, resource_id, details)
+		 VALUES ($1, $2, $3, $4::jsonb)`,
+		userID, action, resID, details,
+	)
+	if err != nil {
+		log.Printf("audit outbox insert failed: %v", err)
+	}
 }

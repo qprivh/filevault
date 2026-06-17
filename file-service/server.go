@@ -28,7 +28,6 @@ type fileServer struct {
 // UploadFile — загрузка файла с транзакционностью + 4-case логикой
 func (s *fileServer) UploadFile(ctx context.Context, req *pb.UploadRequest) (*pb.UploadResponse, error) {
 
-	// 1. Считаем хэш контента
 	hash := sha256.Sum256(req.Content)
 	fileHash := hex.EncodeToString(hash[:])
 
@@ -50,13 +49,11 @@ func (s *fileServer) UploadFile(ctx context.Context, req *pb.UploadRequest) (*pb
 		}
 	}
 
-	// Открываем транзакцию
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return nil, status.Error(codes.Internal, "failed to begin transaction")
 	}
 
-	// Трекеры для cleanup
 	var savedFilePath string
 	var fileWasSaved bool
 	var commitOK bool
@@ -70,13 +67,11 @@ func (s *fileServer) UploadFile(ctx context.Context, req *pb.UploadRequest) (*pb
 		}
 	}()
 
-	// 2. Advisory lock на (owner, filename) — предотвращает гонку
 	lockKey := advisoryLockKey(req.UserId, req.Filename)
 	if _, err := tx.ExecContext(ctx, "SELECT pg_advisory_xact_lock($1)", lockKey); err != nil {
 		return nil, status.Error(codes.Internal, "failed to acquire lock")
 	}
 
-	// 3. Дедупликация по хэшу
 	var existingPath, existingHash string
 	hashErr := tx.QueryRowContext(ctx,
 		"SELECT file_path, file_hash FROM file_versions WHERE file_hash = $1 LIMIT 1",
@@ -84,8 +79,6 @@ func (s *fileServer) UploadFile(ctx context.Context, req *pb.UploadRequest) (*pb
 	).Scan(&existingPath, &existingHash)
 	hashExists := hashErr == nil
 
-	// 4. Ищем файл с таким именем — свой или shared с правом записи
-	// (свой приоритетнее через ORDER BY)
 	var fileID, fileOwnerID string
 	nameErr := tx.QueryRowContext(ctx,
 		`SELECT f.id, f.owner_id FROM files f
@@ -100,7 +93,7 @@ func (s *fileServer) UploadFile(ctx context.Context, req *pb.UploadRequest) (*pb
 		req.Filename, req.UserId,
 	).Scan(&fileID, &fileOwnerID)
 	nameExists := nameErr == nil
-	_ = fileOwnerID // зарезервировано для audit logging
+	_ = fileOwnerID
 
 	if nameExists {
 		var lastVersion int32
@@ -117,11 +110,12 @@ func (s *fileServer) UploadFile(ctx context.Context, req *pb.UploadRequest) (*pb
 
 		// CASE 1: same name + same hash → duplicate
 		if lastHash == fileHash {
+			s.audit.LogTx(ctx, tx, req.UserId, "upload_duplicate", fileID,
+				`{"filename":"`+req.Filename+`"}`)
 			if err := tx.Commit(); err != nil {
 				return nil, status.Error(codes.Internal, "commit failed")
 			}
 			commitOK = true
-			s.audit.Log(req.UserId, "upload_duplicate", fileID, `{"filename":"`+req.Filename+`"}`)
 			return &pb.UploadResponse{
 				FileId: fileID, Version: lastVersion, FileHash: fileHash,
 				Status: "duplicate", Message: "file already exists with identical content",
@@ -137,12 +131,12 @@ func (s *fileServer) UploadFile(ctx context.Context, req *pb.UploadRequest) (*pb
 					"conflict detection unavailable: %v (refusing to upload to prevent data loss)", err)
 			}
 			if conflictID != "" {
+				s.audit.LogTx(ctx, tx, req.UserId, "upload_conflict", fileID,
+					`{"filename":"`+req.Filename+`","conflict_id":"`+conflictID+`"}`)
 				if err := tx.Commit(); err != nil {
 					return nil, status.Error(codes.Internal, "commit failed")
 				}
 				commitOK = true
-				s.audit.Log(req.UserId, "upload_conflict", fileID,
-					`{"filename":"`+req.Filename+`","conflict_id":"`+conflictID+`"}`)
 				return &pb.UploadResponse{
 					FileId: fileID, Version: lastVersion, FileHash: fileHash,
 					Status: "conflict", Message: "conflict detected, please resolve",
@@ -172,20 +166,21 @@ func (s *fileServer) UploadFile(ctx context.Context, req *pb.UploadRequest) (*pb
 			return nil, status.Error(codes.Internal, "failed to create version")
 		}
 
+		s.audit.LogTx(ctx, tx, req.UserId, "upload_new_version", fileID,
+			`{"filename":"`+req.Filename+`","version":`+itoa(int(newVersion))+`}`)
+
 		if err := tx.Commit(); err != nil {
 			return nil, status.Error(codes.Internal, "commit failed")
 		}
 		commitOK = true
 
-		s.audit.Log(req.UserId, "upload_new_version", fileID,
-			`{"filename":"`+req.Filename+`","version":`+itoa(int(newVersion))+`}`)
 		return &pb.UploadResponse{
 			FileId: fileID, Version: newVersion, FileHash: fileHash,
 			Status: "new_version", Message: fmt.Sprintf("uploaded as version %d", newVersion),
 		}, nil
 	}
 
-	// 5. Файла с таким именем нет — создаём новый
+	// Файла с таким именем нет — создаём новый
 	filePath, err := s.resolveFilePath(req.Content, fileHash, req.Filename, existingPath, hashExists)
 	if err != nil {
 		return nil, status.Error(codes.Internal, "failed to save file")
@@ -195,7 +190,6 @@ func (s *fileServer) UploadFile(ctx context.Context, req *pb.UploadRequest) (*pb
 		fileWasSaved = true
 	}
 
-	// Имя оригинала для CASE 3
 	duplicateOf := ""
 	if hashExists {
 		_ = tx.QueryRowContext(ctx,
@@ -230,34 +224,35 @@ func (s *fileServer) UploadFile(ctx context.Context, req *pb.UploadRequest) (*pb
 		return nil, status.Error(codes.Internal, "failed to create version")
 	}
 
+	// 0.7 — Аудит в транзакции
+	if hashExists {
+		s.audit.LogTx(ctx, tx, req.UserId, "upload_dedup", fileID,
+			`{"filename":"`+req.Filename+`","duplicate_of":"`+duplicateOf+`"}`)
+	} else {
+		s.audit.LogTx(ctx, tx, req.UserId, "upload_created", fileID,
+			`{"filename":"`+req.Filename+`"}`)
+	}
+
 	if err := tx.Commit(); err != nil {
 		return nil, status.Error(codes.Internal, "commit failed")
 	}
 	commitOK = true
 
-	// CASE 3: different name + same hash
 	if hashExists {
-		s.audit.Log(req.UserId, "upload_dedup", fileID,
-			`{"filename":"`+req.Filename+`","duplicate_of":"`+duplicateOf+`"}`)
 		return &pb.UploadResponse{
 			FileId: fileID, Version: 1, FileHash: fileHash,
 			Status: "content_exists", Message: "content identical to existing file",
 			DuplicateOf: duplicateOf,
 		}, nil
 	}
-
-	// CASE 4: new file
-	s.audit.Log(req.UserId, "upload_created", fileID, `{"filename":"`+req.Filename+`"}`)
 	return &pb.UploadResponse{
 		FileId: fileID, Version: 1, FileHash: fileHash,
 		Status: "created", Message: "new file uploaded",
 	}, nil
 }
 
-// advisoryLockKey — детерминированный int64 ключ для pg_advisory_xact_lock
 func advisoryLockKey(userID, filename string) int64 {
 	h := sha256.Sum256([]byte(userID + "::" + filename))
-	// Берём первые 8 байт и интерпретируем как int64
 	var k int64
 	for i := 0; i < 8; i++ {
 		k = (k << 8) | int64(h[i])
@@ -265,7 +260,6 @@ func advisoryLockKey(userID, filename string) int64 {
 	return k
 }
 
-// resolveFilePath — определяет путь для файла с учётом дедупликации
 func (s *fileServer) resolveFilePath(content []byte, hash, filename, existingPath string, hashExists bool) (string, error) {
 	if hashExists {
 		return existingPath, nil
@@ -273,12 +267,9 @@ func (s *fileServer) resolveFilePath(content []byte, hash, filename, existingPat
 	return s.saveFile(content, hash, filename)
 }
 
-// GetFile — получение файла по ID
 func (s *fileServer) GetFile(ctx context.Context, req *pb.GetFileRequest) (*pb.GetFileResponse, error) {
-
 	var filename, filePath string
 	var versionNum int32
-
 	err := s.db.QueryRowContext(ctx,
 		`SELECT f.name, fv.file_path, fv.version_num
 		 FROM files f
@@ -298,40 +289,48 @@ func (s *fileServer) GetFile(ctx context.Context, req *pb.GetFileRequest) (*pb.G
 	if err != nil {
 		return nil, status.Error(codes.Internal, "failed to read file")
 	}
-	s.audit.Log(req.UserId, "download", req.FileId, `{"filename":"`+filename+`"}`)
+	// 0.7 — non-tx outbox write (download — read op, не нужна атомарность с операцией)
+	s.audit.Log(ctx, s.db, req.UserId, "download", req.FileId, `{"filename":"`+filename+`"}`)
 	return &pb.GetFileResponse{
-		FileId:   req.FileId,
-		Filename: filename,
-		Content:  content,
-		Version:  versionNum,
+		FileId: req.FileId, Filename: filename, Content: content, Version: versionNum,
 	}, nil
 }
 
-// DeleteFile — мягкое удаление (soft delete)
 func (s *fileServer) DeleteFile(ctx context.Context, req *pb.DeleteFileRequest) (*pb.DeleteFileResponse, error) {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return nil, status.Error(codes.Internal, "failed to begin transaction")
+	}
+	var commitOK bool
+	defer func() {
+		if !commitOK {
+			_ = tx.Rollback()
+		}
+	}()
 
-	result, err := s.db.ExecContext(ctx,
+	result, err := tx.ExecContext(ctx,
 		"UPDATE files SET is_deleted = true, updated_at = $1 WHERE id = $2 AND owner_id = $3",
 		time.Now(), req.FileId, req.UserId,
 	)
 	if err != nil {
 		return nil, status.Error(codes.Internal, "db error")
 	}
-
 	rows, _ := result.RowsAffected()
 	if rows == 0 {
 		return nil, status.Error(codes.NotFound, "file not found or not owner")
 	}
-	s.audit.Log(req.UserId, "delete", req.FileId, "{}")
-	return &pb.DeleteFileResponse{
-		Success: true,
-		Message: "file deleted",
-	}, nil
+
+	s.audit.LogTx(ctx, tx, req.UserId, "delete", req.FileId, "{}")
+
+	if err := tx.Commit(); err != nil {
+		return nil, status.Error(codes.Internal, "commit failed")
+	}
+	commitOK = true
+
+	return &pb.DeleteFileResponse{Success: true, Message: "file deleted"}, nil
 }
 
-// ListFiles — список файлов команды
 func (s *fileServer) ListFiles(ctx context.Context, req *pb.ListFilesRequest) (*pb.ListFilesResponse, error) {
-
 	rows, err := s.db.QueryContext(ctx,
 		`SELECT f.id, f.name, fv.version_num, fv.size_bytes, f.owner_id
 		 FROM files f
@@ -354,11 +353,9 @@ func (s *fileServer) ListFiles(ctx context.Context, req *pb.ListFilesRequest) (*
 		rows.Scan(&fi.FileId, &fi.Filename, &fi.Version, &fi.Size, &fi.OwnerId)
 		files = append(files, fi)
 	}
-
 	return &pb.ListFilesResponse{Files: files}, nil
 }
 
-// saveFile — сохраняет файл на диск
 func (s *fileServer) saveFile(content []byte, hash, filename string) (string, error) {
 	dir := filepath.Join(s.storageRoot, hash[:2])
 	if err := os.MkdirAll(dir, 0755); err != nil {
@@ -369,14 +366,11 @@ func (s *fileServer) saveFile(content []byte, hash, filename string) (string, er
 	return path, os.WriteFile(path, content, 0644)
 }
 
-// itoa converts int to string
 func itoa(n int) string {
 	return strconv.Itoa(n)
 }
 
-// ListSharedFiles — файлы, расшаренные с этим пользователем (он не owner)
 func (s *fileServer) ListSharedFiles(ctx context.Context, req *pb.ListSharedFilesRequest) (*pb.ListSharedFilesResponse, error) {
-
 	rows, err := s.db.QueryContext(ctx,
 		`SELECT f.id AS file_id, f.name AS filename, fv.version_num AS version,
 		        fv.size_bytes AS size, f.owner_id, u.username AS owner_name,
@@ -408,6 +402,5 @@ func (s *fileServer) ListSharedFiles(ctx context.Context, req *pb.ListSharedFile
 		}
 		files = append(files, f)
 	}
-
 	return &pb.ListSharedFilesResponse{Files: files}, nil
 }
