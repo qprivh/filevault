@@ -797,6 +797,170 @@ func (x *ListSharedFilesResponse) GetFiles() []*SharedFileInfo {
 	return nil
 }
 
+type ListFileTeamsRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	FileId        string                 `protobuf:"bytes,1,opt,name=file_id,json=fileId,proto3" json:"file_id,omitempty"`
+	UserId        string                 `protobuf:"bytes,2,opt,name=user_id,json=userId,proto3" json:"user_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListFileTeamsRequest) Reset() {
+	*x = ListFileTeamsRequest{}
+	mi := &file_proto_file_file_proto_msgTypes[12]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListFileTeamsRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListFileTeamsRequest) ProtoMessage() {}
+
+func (x *ListFileTeamsRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_proto_file_file_proto_msgTypes[12]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListFileTeamsRequest.ProtoReflect.Descriptor instead.
+func (*ListFileTeamsRequest) Descriptor() ([]byte, []int) {
+	return file_proto_file_file_proto_rawDescGZIP(), []int{12}
+}
+
+func (x *ListFileTeamsRequest) GetFileId() string {
+	if x != nil {
+		return x.FileId
+	}
+	return ""
+}
+
+func (x *ListFileTeamsRequest) GetUserId() string {
+	if x != nil {
+		return x.UserId
+	}
+	return ""
+}
+
+type FileTeam struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	TeamId        string                 `protobuf:"bytes,1,opt,name=team_id,json=teamId,proto3" json:"team_id,omitempty"`
+	TeamName      string                 `protobuf:"bytes,2,opt,name=team_name,json=teamName,proto3" json:"team_name,omitempty"`
+	AddedAt       string                 `protobuf:"bytes,3,opt,name=added_at,json=addedAt,proto3" json:"added_at,omitempty"`
+	AddedBy       string                 `protobuf:"bytes,4,opt,name=added_by,json=addedBy,proto3" json:"added_by,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *FileTeam) Reset() {
+	*x = FileTeam{}
+	mi := &file_proto_file_file_proto_msgTypes[13]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *FileTeam) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*FileTeam) ProtoMessage() {}
+
+func (x *FileTeam) ProtoReflect() protoreflect.Message {
+	mi := &file_proto_file_file_proto_msgTypes[13]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use FileTeam.ProtoReflect.Descriptor instead.
+func (*FileTeam) Descriptor() ([]byte, []int) {
+	return file_proto_file_file_proto_rawDescGZIP(), []int{13}
+}
+
+func (x *FileTeam) GetTeamId() string {
+	if x != nil {
+		return x.TeamId
+	}
+	return ""
+}
+
+func (x *FileTeam) GetTeamName() string {
+	if x != nil {
+		return x.TeamName
+	}
+	return ""
+}
+
+func (x *FileTeam) GetAddedAt() string {
+	if x != nil {
+		return x.AddedAt
+	}
+	return ""
+}
+
+func (x *FileTeam) GetAddedBy() string {
+	if x != nil {
+		return x.AddedBy
+	}
+	return ""
+}
+
+type ListFileTeamsResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Teams         []*FileTeam            `protobuf:"bytes,1,rep,name=teams,proto3" json:"teams,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListFileTeamsResponse) Reset() {
+	*x = ListFileTeamsResponse{}
+	mi := &file_proto_file_file_proto_msgTypes[14]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListFileTeamsResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListFileTeamsResponse) ProtoMessage() {}
+
+func (x *ListFileTeamsResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_proto_file_file_proto_msgTypes[14]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListFileTeamsResponse.ProtoReflect.Descriptor instead.
+func (*ListFileTeamsResponse) Descriptor() ([]byte, []int) {
+	return file_proto_file_file_proto_rawDescGZIP(), []int{14}
+}
+
+func (x *ListFileTeamsResponse) GetTeams() []*FileTeam {
+	if x != nil {
+		return x.Teams
+	}
+	return nil
+}
+
 var File_proto_file_file_proto protoreflect.FileDescriptor
 
 const file_proto_file_file_proto_rawDesc = "" +
@@ -860,7 +1024,17 @@ const file_proto_file_file_proto_rawDesc = "" +
 	"\tcan_share\x18\n" +
 	" \x01(\bR\bcanShare\"E\n" +
 	"\x17ListSharedFilesResponse\x12*\n" +
-	"\x05files\x18\x01 \x03(\v2\x14.file.SharedFileInfoR\x05files2\xcd\x02\n" +
+	"\x05files\x18\x01 \x03(\v2\x14.file.SharedFileInfoR\x05files\"H\n" +
+	"\x14ListFileTeamsRequest\x12\x17\n" +
+	"\afile_id\x18\x01 \x01(\tR\x06fileId\x12\x17\n" +
+	"\auser_id\x18\x02 \x01(\tR\x06userId\"v\n" +
+	"\bFileTeam\x12\x17\n" +
+	"\ateam_id\x18\x01 \x01(\tR\x06teamId\x12\x1b\n" +
+	"\tteam_name\x18\x02 \x01(\tR\bteamName\x12\x19\n" +
+	"\badded_at\x18\x03 \x01(\tR\aaddedAt\x12\x19\n" +
+	"\badded_by\x18\x04 \x01(\tR\aaddedBy\"=\n" +
+	"\x15ListFileTeamsResponse\x12$\n" +
+	"\x05teams\x18\x01 \x03(\v2\x0e.file.FileTeamR\x05teams2\x97\x03\n" +
 	"\vFileService\x127\n" +
 	"\n" +
 	"UploadFile\x12\x13.file.UploadRequest\x1a\x14.file.UploadResponse\x126\n" +
@@ -868,7 +1042,8 @@ const file_proto_file_file_proto_rawDesc = "" +
 	"\n" +
 	"DeleteFile\x12\x17.file.DeleteFileRequest\x1a\x18.file.DeleteFileResponse\x12<\n" +
 	"\tListFiles\x12\x16.file.ListFilesRequest\x1a\x17.file.ListFilesResponse\x12N\n" +
-	"\x0fListSharedFiles\x12\x1c.file.ListSharedFilesRequest\x1a\x1d.file.ListSharedFilesResponseB\x16Z\x14filevault/proto/fileb\x06proto3"
+	"\x0fListSharedFiles\x12\x1c.file.ListSharedFilesRequest\x1a\x1d.file.ListSharedFilesResponse\x12H\n" +
+	"\rListFileTeams\x12\x1a.file.ListFileTeamsRequest\x1a\x1b.file.ListFileTeamsResponseB\x16Z\x14filevault/proto/fileb\x06proto3"
 
 var (
 	file_proto_file_file_proto_rawDescOnce sync.Once
@@ -882,7 +1057,7 @@ func file_proto_file_file_proto_rawDescGZIP() []byte {
 	return file_proto_file_file_proto_rawDescData
 }
 
-var file_proto_file_file_proto_msgTypes = make([]protoimpl.MessageInfo, 12)
+var file_proto_file_file_proto_msgTypes = make([]protoimpl.MessageInfo, 15)
 var file_proto_file_file_proto_goTypes = []any{
 	(*UploadRequest)(nil),           // 0: file.UploadRequest
 	(*UploadResponse)(nil),          // 1: file.UploadResponse
@@ -896,25 +1071,31 @@ var file_proto_file_file_proto_goTypes = []any{
 	(*ListSharedFilesRequest)(nil),  // 9: file.ListSharedFilesRequest
 	(*SharedFileInfo)(nil),          // 10: file.SharedFileInfo
 	(*ListSharedFilesResponse)(nil), // 11: file.ListSharedFilesResponse
+	(*ListFileTeamsRequest)(nil),    // 12: file.ListFileTeamsRequest
+	(*FileTeam)(nil),                // 13: file.FileTeam
+	(*ListFileTeamsResponse)(nil),   // 14: file.ListFileTeamsResponse
 }
 var file_proto_file_file_proto_depIdxs = []int32{
 	7,  // 0: file.ListFilesResponse.files:type_name -> file.FileInfo
 	10, // 1: file.ListSharedFilesResponse.files:type_name -> file.SharedFileInfo
-	0,  // 2: file.FileService.UploadFile:input_type -> file.UploadRequest
-	2,  // 3: file.FileService.GetFile:input_type -> file.GetFileRequest
-	4,  // 4: file.FileService.DeleteFile:input_type -> file.DeleteFileRequest
-	6,  // 5: file.FileService.ListFiles:input_type -> file.ListFilesRequest
-	9,  // 6: file.FileService.ListSharedFiles:input_type -> file.ListSharedFilesRequest
-	1,  // 7: file.FileService.UploadFile:output_type -> file.UploadResponse
-	3,  // 8: file.FileService.GetFile:output_type -> file.GetFileResponse
-	5,  // 9: file.FileService.DeleteFile:output_type -> file.DeleteFileResponse
-	8,  // 10: file.FileService.ListFiles:output_type -> file.ListFilesResponse
-	11, // 11: file.FileService.ListSharedFiles:output_type -> file.ListSharedFilesResponse
-	7,  // [7:12] is the sub-list for method output_type
-	2,  // [2:7] is the sub-list for method input_type
-	2,  // [2:2] is the sub-list for extension type_name
-	2,  // [2:2] is the sub-list for extension extendee
-	0,  // [0:2] is the sub-list for field type_name
+	13, // 2: file.ListFileTeamsResponse.teams:type_name -> file.FileTeam
+	0,  // 3: file.FileService.UploadFile:input_type -> file.UploadRequest
+	2,  // 4: file.FileService.GetFile:input_type -> file.GetFileRequest
+	4,  // 5: file.FileService.DeleteFile:input_type -> file.DeleteFileRequest
+	6,  // 6: file.FileService.ListFiles:input_type -> file.ListFilesRequest
+	9,  // 7: file.FileService.ListSharedFiles:input_type -> file.ListSharedFilesRequest
+	12, // 8: file.FileService.ListFileTeams:input_type -> file.ListFileTeamsRequest
+	1,  // 9: file.FileService.UploadFile:output_type -> file.UploadResponse
+	3,  // 10: file.FileService.GetFile:output_type -> file.GetFileResponse
+	5,  // 11: file.FileService.DeleteFile:output_type -> file.DeleteFileResponse
+	8,  // 12: file.FileService.ListFiles:output_type -> file.ListFilesResponse
+	11, // 13: file.FileService.ListSharedFiles:output_type -> file.ListSharedFilesResponse
+	14, // 14: file.FileService.ListFileTeams:output_type -> file.ListFileTeamsResponse
+	9,  // [9:15] is the sub-list for method output_type
+	3,  // [3:9] is the sub-list for method input_type
+	3,  // [3:3] is the sub-list for extension type_name
+	3,  // [3:3] is the sub-list for extension extendee
+	0,  // [0:3] is the sub-list for field type_name
 }
 
 func init() { file_proto_file_file_proto_init() }
@@ -928,7 +1109,7 @@ func file_proto_file_file_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_proto_file_file_proto_rawDesc), len(file_proto_file_file_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   12,
+			NumMessages:   15,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

@@ -70,6 +70,18 @@ role            varchar(20)   -- admin/editor/viewer
 
 joined_at       timestamp
 
+### team_file_links  (Etap 1.1 — reference semantics)
+team_id    uuid PK,FK → teams(id) ON DELETE CASCADE
+file_id    uuid PK,FK → files(id) ON DELETE CASCADE
+added_by   uuid FK → users(id)
+added_at   timestamp DEFAULT now()
+
+INDEX idx_tfl_team (team_id)
+INDEX idx_tfl_file (file_id)
+
+# Reference semantics: a file always belongs to its owner (personal namespace).
+# A team "sees" the file via a link row. One file can be linked to many teams.
+
 ### files
 id              uuid PK
 
@@ -356,16 +368,24 @@ POST /api/conflicts/{id}/abandon               → 200 success
 
 ### Authorization Matrix
 
+A user has access to a file if **any** of these is true:
+1. They are the file owner (full access)
+2. The file is linked to a team they are a member of — role determines what they can do
+3. They have an explicit permission row for this file
+
 | Operation | Who can do it |
 |-----------|---------------|
 | Upload to own files | owner |
 | Upload to shared file | owner OR user with `can_write` permission |
 | Upload to team | team `admin` or `editor` (NOT viewer, NOT non-member) |
-| Read file history | owner OR user with `can_read` permission |
-| Revert file | owner OR user with `can_write` permission |
+| Read file (download, history) | owner OR team member (any role) OR `can_read` permission |
+| Write (new version, revert) | owner OR team `admin`/`editor` OR `can_write` permission |
 | List file conflicts | file owner only |
-| Delete file | owner only |
+| Delete file | owner OR team `admin` |
 | Manage team members | team admin only |
+| List file's teams (`/files/:id/teams`) | anyone who can read the file |
+
+The check picks the **highest role** the user has across all teams the file is linked to (admin > editor > viewer).
 
 ### Authentication Flow
 1. `POST /api/auth/login` → JWT (HS256, 24h)

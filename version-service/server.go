@@ -22,11 +22,12 @@ type versionServer struct {
 // Owner всегда имеет полный доступ.
 func (s *versionServer) checkFileAccess(ctx context.Context, fileID, userID string, needWrite bool) error {
 	var ownerID string
+	var teamID sql.NullString
 	var isDeleted bool
 	err := s.db.QueryRowContext(ctx,
-		`SELECT owner_id, is_deleted FROM files WHERE id = $1`,
+		`SELECT owner_id, team_id, is_deleted FROM files WHERE id = $1`,
 		fileID,
-	).Scan(&ownerID, &isDeleted)
+	).Scan(&ownerID, &teamID, &isDeleted)
 	if err == sql.ErrNoRows {
 		return status.Error(codes.NotFound, "file not found")
 	}
@@ -40,7 +41,34 @@ func (s *versionServer) checkFileAccess(ctx context.Context, fileID, userID stri
 		return nil // owner — полный доступ
 	}
 
-	// Не owner — проверяем permissions
+	// Team-linked file — check membership in ANY team this file is linked to
+	{
+		var role string
+		err := s.db.QueryRowContext(ctx,
+			`SELECT tm.role
+			 FROM team_file_links tfl
+			 JOIN team_members tm ON tm.team_id = tfl.team_id
+			 WHERE tfl.file_id = $1 AND tm.user_id = $2
+			 ORDER BY CASE tm.role WHEN 'admin' THEN 0 WHEN 'editor' THEN 1 ELSE 2 END
+			 LIMIT 1`,
+			fileID, userID,
+		).Scan(&role)
+		if err == nil {
+			if needWrite {
+				if role == "admin" || role == "editor" {
+					return nil
+				}
+				return status.Error(codes.PermissionDenied, "write access requires editor or admin role")
+			}
+			return nil
+		}
+		if err != sql.ErrNoRows {
+			return status.Error(codes.Internal, "db error checking team membership")
+		}
+		// fall through to permissions
+	}
+
+	// Personal share через permissions
 	var canRead, canWrite bool
 	err = s.db.QueryRowContext(ctx,
 		`SELECT can_read, can_write FROM permissions
@@ -62,7 +90,6 @@ func (s *versionServer) checkFileAccess(ctx context.Context, fileID, userID stri
 	}
 	return nil
 }
-
 func (s *versionServer) GetHistory(ctx context.Context, req *pb.GetHistoryRequest) (*pb.GetHistoryResponse, error) {
 	// 0.3 — проверка доступа
 	if err := s.checkFileAccess(ctx, req.FileId, req.UserId, false); err != nil {

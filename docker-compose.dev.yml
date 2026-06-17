@@ -1,8 +1,6 @@
 # Development override: re-exposes internal gRPC service ports on host.
-# Used for running integration tests directly from host machine.
+# Also mounts frontend as volume — no nginx rebuild needed for JS/HTML/CSS changes.
 # Usage: docker-compose -f docker-compose.yml -f docker-compose.dev.yml up -d
-#
-# DO NOT USE IN PRODUCTION — internal services bypass gateway authentication.
 
 services:
   auth-service:
@@ -19,3 +17,6 @@ services:
     ports: ["50056:50056"]
   conflict-service:
     ports: ["50057:50057"]
+  nginx:
+    volumes:
+      - ./frontend:/usr/share/nginx/html:ro

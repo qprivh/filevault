@@ -6,6 +6,17 @@ function getToken() {
   return localStorage.getItem('fv_token') || '';
 }
 
+function getCurrentUserId() {
+  const token = getToken();
+  if (!token) return '';
+  try {
+    const payload = JSON.parse(atob(token.split('.')[1]));
+    return payload.user_id || '';
+  } catch (e) {
+    return '';
+  }
+}
+
 async function api(path, options = {}) {
   const opts = {
     ...options,
@@ -37,6 +48,16 @@ async function api(path, options = {}) {
   }
 
   return data;
+}
+
+function formatDate(s) {
+  if (!s) return '—';
+  const d = new Date(s);
+  if (isNaN(d)) return s;
+  return d.toLocaleString('ru-RU', {
+    year: 'numeric', month: '2-digit', day: '2-digit',
+    hour: '2-digit', minute: '2-digit'
+  });
 }
 
 // Shortcuts

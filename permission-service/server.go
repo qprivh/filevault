@@ -213,12 +213,9 @@ func (s *permissionServer) ListResourcePermissions(ctx context.Context, req *pb.
 	}
 
 	rows, err := s.db.QueryContext(ctx,
-		`SELECT id, user_id, resource_id, resource_type,
-		        can_read, can_write, can_delete, can_share,
-		        COALESCE(granted_by::text, ''), granted_at
-		 FROM permissions
-		 WHERE resource_id = $1
-		 ORDER BY granted_at DESC`,
+		`SELECT p.id, p.user_id, p.resource_id, p.resource_type, p.can_read, p.can_write, p.can_delete, p.can_share, COALESCE(p.granted_by::text, ''), p.granted_at, COALESCE(u.username, ''), COALESCE(u.email, '') FROM permissions p LEFT JOIN users u ON u.id = p.user_id
+		 WHERE p.resource_id = $1
+         ORDER BY p.granted_at DESC`,
 		req.ResourceId,
 	)
 	if err != nil {
@@ -233,12 +230,9 @@ func (s *permissionServer) ListResourcePermissions(ctx context.Context, req *pb.
 
 func (s *permissionServer) ListUserPermissions(ctx context.Context, req *pb.ListUserPermissionsRequest) (*pb.ListUserPermissionsResponse, error) {
 	rows, err := s.db.QueryContext(ctx,
-		`SELECT id, user_id, resource_id, resource_type,
-		        can_read, can_write, can_delete, can_share,
-		        COALESCE(granted_by::text, ''), granted_at
-		 FROM permissions
-		 WHERE user_id = $1
-		 ORDER BY granted_at DESC`,
+		`SELECT p.id, p.user_id, p.resource_id, p.resource_type, p.can_read, p.can_write, p.can_delete, p.can_share, COALESCE(p.granted_by::text, ''), p.granted_at, COALESCE(u.username, ''), COALESCE(u.email, '') FROM permissions p LEFT JOIN users u ON u.id = p.user_id
+		 WHERE p.user_id = $1
+         ORDER BY p.granted_at DESC`,
 		req.UserId,
 	)
 	if err != nil {
@@ -259,6 +253,7 @@ func scanPermissions(rows *sql.Rows) []*pb.Permission {
 			&p.Id, &p.UserId, &p.ResourceId, &p.ResourceType,
 			&p.Perms.CanRead, &p.Perms.CanWrite, &p.Perms.CanDelete, &p.Perms.CanShare,
 			&p.GrantedBy, &grantedAt,
+			&p.Username, &p.Email,
 		)
 		if err != nil {
 			continue

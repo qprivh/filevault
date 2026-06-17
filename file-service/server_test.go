@@ -87,9 +87,18 @@ func TestGetFile_Success(t *testing.T) {
 	tmpDir := t.TempDir()
 	filePath := filepath.Join(tmpDir, "stored.txt")
 	os.WriteFile(filePath, []byte("file content here"), 0644)
+
+	// checkFileAccess: SELECT owner_id, team_id, is_deleted FROM files
+	mock.ExpectQuery(`SELECT owner_id, team_id, is_deleted FROM files`).
+		WithArgs("file-uuid").
+		WillReturnRows(sqlmock.NewRows([]string{"owner_id", "team_id", "is_deleted"}).
+			AddRow("user-uuid", nil, false))
+
+	// Main GetFile query
 	mock.ExpectQuery("SELECT f.name, fv.file_path, fv.version_num").
 		WillReturnRows(sqlmock.NewRows([]string{"name", "file_path", "version_num"}).
 			AddRow("stored.txt", filePath, 1))
+
 	server := &fileServer{db: db, storageRoot: tmpDir}
 	resp, err := server.GetFile(context.Background(), &pb.GetFileRequest{
 		FileId: "file-uuid", UserId: "user-uuid",
@@ -101,7 +110,6 @@ func TestGetFile_Success(t *testing.T) {
 		t.Errorf("wrong content")
 	}
 }
-
 func TestGetFile_NotFound(t *testing.T) {
 	db, mock, _ := sqlmock.New()
 	defer db.Close()
@@ -389,6 +397,8 @@ func TestUploadFile_TeamMember_AdminCanUpload(t *testing.T) {
 		WillReturnRows(sqlmock.NewRows([]string{"id"}).AddRow("file-1"))
 	mock.ExpectExec("INSERT INTO file_versions").
 		WillReturnResult(sqlmock.NewResult(0, 1))
+	mock.ExpectExec("INSERT INTO team_file_links").
+		WillReturnResult(sqlmock.NewResult(0, 1))
 	mock.ExpectCommit()
 
 	server := &fileServer{db: db, storageRoot: t.TempDir()}
@@ -400,6 +410,49 @@ func TestUploadFile_TeamMember_AdminCanUpload(t *testing.T) {
 	}
 	if resp.Status != "created" {
 		t.Errorf("got %s", resp.Status)
+	}
+}
+
+// 1.1 — duplicate upload to team creates link without new version
+func TestUploadFile_DuplicateInTeam_CreatesLink(t *testing.T) {
+	db, mock, _ := sqlmock.New()
+	defer db.Close()
+
+	// SHA-256 of []byte("c")
+	const cHash = "2e7d2c03a9507ae265ecf5b5356885a53393a2029d241394997265a1a25aefc6"
+
+	// User is team editor
+	mock.ExpectQuery(`SELECT role FROM team_members`).
+		WithArgs("team-1", "user-1").
+		WillReturnRows(sqlmock.NewRows([]string{"role"}).AddRow("editor"))
+
+	expectUploadStart(mock)
+	// Hash exists (deduplicated content)
+	mock.ExpectQuery("SELECT file_path, file_hash FROM file_versions WHERE file_hash").
+		WillReturnRows(sqlmock.NewRows([]string{"file_path", "file_hash"}).
+			AddRow("/storage/abc", cHash))
+	// File with same name exists for this user
+	mock.ExpectQuery(`SELECT f\.id, f\.owner_id FROM files f`).
+		WillReturnRows(sqlmock.NewRows([]string{"id", "owner_id"}).
+			AddRow("file-1", "user-1"))
+	// Last version has same hash → CASE 1 duplicate
+	mock.ExpectQuery(`SELECT version_num, file_hash FROM file_versions`).
+		WillReturnRows(sqlmock.NewRows([]string{"version_num", "file_hash"}).
+			AddRow(1, cHash))
+	// Link to team is created even though file isn't new
+	mock.ExpectExec("INSERT INTO team_file_links").
+		WillReturnResult(sqlmock.NewResult(0, 1))
+	mock.ExpectCommit()
+
+	server := &fileServer{db: db, storageRoot: t.TempDir()}
+	resp, err := server.UploadFile(context.Background(), &pb.UploadRequest{
+		Filename: "Core.dll", Content: []byte("c"), UserId: "user-1", TeamId: "team-1",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if resp.Status != "duplicate" {
+		t.Errorf("expected status=duplicate, got %s", resp.Status)
 	}
 }
 
@@ -504,5 +557,160 @@ func TestListSharedFiles_Empty(t *testing.T) {
 	resp, _ := server.ListSharedFiles(context.Background(), &pb.ListSharedFilesRequest{UserId: "loner"})
 	if len(resp.Files) != 0 {
 		t.Errorf("expected 0, got %d", len(resp.Files))
+	}
+}
+
+// === 1.1 — Team Files tests ===
+
+func TestListFiles_Personal_ExcludesTeamFiles(t *testing.T) {
+	db, mock, _ := sqlmock.New()
+	defer db.Close()
+
+	// Personal query (team_id IS NULL)
+	mock.ExpectQuery(`f\.team_id IS NULL`).
+		WithArgs("user-1").
+		WillReturnRows(sqlmock.NewRows([]string{"id", "name", "version_num", "size_bytes", "owner_id"}).
+			AddRow("p1", "personal.txt", 1, 100, "user-1"))
+
+	server := &fileServer{db: db}
+	resp, err := server.ListFiles(context.Background(), &pb.ListFilesRequest{
+		UserId: "user-1",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(resp.Files) != 1 {
+		t.Errorf("expected 1 personal file, got %d", len(resp.Files))
+	}
+}
+
+func TestListFiles_TeamFiles_MemberCanList(t *testing.T) {
+	db, mock, _ := sqlmock.New()
+	defer db.Close()
+
+	mock.ExpectQuery(`SELECT role FROM team_members`).
+		WithArgs("team-1", "user-1").
+		WillReturnRows(sqlmock.NewRows([]string{"role"}).AddRow("editor"))
+
+	mock.ExpectQuery(`JOIN team_file_links tfl`).
+		WithArgs("team-1").
+		WillReturnRows(sqlmock.NewRows([]string{"id", "name", "version_num", "size_bytes", "owner_id"}).
+			AddRow("tf1", "team_doc.txt", 1, 200, "alice").
+			AddRow("tf2", "report.pdf", 2, 500, "bob"))
+
+	server := &fileServer{db: db}
+	resp, err := server.ListFiles(context.Background(), &pb.ListFilesRequest{
+		UserId: "user-1",
+		TeamId: "team-1",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(resp.Files) != 2 {
+		t.Errorf("expected 2 team files, got %d", len(resp.Files))
+	}
+}
+
+func TestListFiles_TeamFiles_NonMemberDenied(t *testing.T) {
+	db, mock, _ := sqlmock.New()
+	defer db.Close()
+
+	mock.ExpectQuery(`SELECT role FROM team_members`).
+		WithArgs("team-1", "intruder").
+		WillReturnError(sql.ErrNoRows)
+
+	server := &fileServer{db: db}
+	_, err := server.ListFiles(context.Background(), &pb.ListFilesRequest{
+		UserId: "intruder",
+		TeamId: "team-1",
+	})
+	if err == nil {
+		t.Error("expected PermissionDenied for non-member")
+	}
+}
+
+// === Team file access tests (checkFileAccess via GetFile) ===
+
+func TestGetFile_TeamMember_CanRead(t *testing.T) {
+	db, mock, _ := sqlmock.New()
+	defer db.Close()
+	tmpDir := t.TempDir()
+	filePath := filepath.Join(tmpDir, "team_doc.txt")
+	os.WriteFile(filePath, []byte("team content"), 0644)
+
+	// checkFileAccess: file has team_id, user is not owner
+	mock.ExpectQuery(`SELECT owner_id, team_id, is_deleted FROM files`).
+		WithArgs("file-uuid").
+		WillReturnRows(sqlmock.NewRows([]string{"owner_id", "team_id", "is_deleted"}).
+			AddRow("owner-id", "team-1", false))
+
+		// Team file_link check — JOIN with team_members
+	mock.ExpectQuery(`FROM team_file_links tfl`).
+		WithArgs("file-uuid", "viewer-user").
+		WillReturnRows(sqlmock.NewRows([]string{"role"}).AddRow("viewer"))
+
+	// Main GetFile query
+	mock.ExpectQuery("SELECT f.name, fv.file_path, fv.version_num").
+		WillReturnRows(sqlmock.NewRows([]string{"name", "file_path", "version_num"}).
+			AddRow("team_doc.txt", filePath, 1))
+
+	server := &fileServer{db: db, storageRoot: tmpDir}
+	_, err := server.GetFile(context.Background(), &pb.GetFileRequest{
+		FileId: "file-uuid", UserId: "viewer-user",
+	})
+	if err != nil {
+		t.Fatal("team viewer should be able to read team file, got error:", err)
+	}
+}
+
+func TestGetFile_NonMember_Denied(t *testing.T) {
+	db, mock, _ := sqlmock.New()
+	defer db.Close()
+
+	mock.ExpectQuery(`SELECT owner_id, team_id, is_deleted FROM files`).
+		WithArgs("file-uuid").
+		WillReturnRows(sqlmock.NewRows([]string{"owner_id", "team_id", "is_deleted"}).
+			AddRow("owner-id", "team-1", false))
+
+		// File is not linked to any team where this user is a member
+	mock.ExpectQuery(`FROM team_file_links tfl`).
+		WithArgs("file-uuid", "intruder").
+		WillReturnError(sql.ErrNoRows)
+
+	// Fall through to personal permissions check — also no row
+	mock.ExpectQuery(`SELECT can_read, can_write FROM permissions`).
+		WithArgs("file-uuid", "intruder").
+		WillReturnError(sql.ErrNoRows)
+
+	server := &fileServer{db: db}
+	_, err := server.GetFile(context.Background(), &pb.GetFileRequest{
+		FileId: "file-uuid", UserId: "intruder",
+	})
+	if err == nil {
+		t.Error("expected PermissionDenied for non-member")
+	}
+}
+
+func TestGetFile_PersonalFile_NonOwner_Denied(t *testing.T) {
+	db, mock, _ := sqlmock.New()
+	defer db.Close()
+
+	// Personal file (no team), not owner
+	mock.ExpectQuery(`SELECT owner_id, team_id, is_deleted FROM files`).
+		WithArgs("file-uuid").
+		WillReturnRows(sqlmock.NewRows([]string{"owner_id", "team_id", "is_deleted"}).
+			AddRow("alice", nil, false))
+
+	// No permissions for this user
+	mock.ExpectQuery(`SELECT can_read, can_write FROM permissions`).
+		WithArgs("file-uuid", "bob").
+		WillReturnError(sql.ErrNoRows)
+
+	server := &fileServer{db: db}
+	_, err := server.GetFile(context.Background(), &pb.GetFileRequest{
+		FileId: "file-uuid", UserId: "bob",
+	})
+	if err == nil {
+		t.Error("expected PermissionDenied for non-owner accessing personal file")
 	}
 }

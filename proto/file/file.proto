@@ -10,8 +10,8 @@ service FileService {
     rpc DeleteFile(DeleteFileRequest)   returns (DeleteFileResponse);
     rpc ListFiles(ListFilesRequest)     returns (ListFilesResponse);
     rpc ListSharedFiles(ListSharedFilesRequest) returns (ListSharedFilesResponse);
+    rpc ListFileTeams(ListFileTeamsRequest) returns (ListFileTeamsResponse);
 }
-
 message UploadRequest {
     string filename  = 1;
     bytes  content   = 2;
@@ -89,4 +89,19 @@ message SharedFileInfo {
 
 message ListSharedFilesResponse {
     repeated SharedFileInfo files = 1;
+}
+message ListFileTeamsRequest {
+    string file_id = 1;
+    string user_id = 2;
+}
+
+message FileTeam {
+    string team_id    = 1;
+    string team_name  = 2;
+    string added_at   = 3;
+    string added_by   = 4;
+}
+
+message ListFileTeamsResponse {
+    repeated FileTeam teams = 1;
 }

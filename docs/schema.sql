@@ -149,6 +149,20 @@ CREATE INDEX idx_outbox_pending
   ON audit_outbox(created_at)
   WHERE processed_at IS NULL;
 
+
+-- Reference semantics: файлы могут быть "связаны" с командами без копирования.
+-- Один файл может быть прилинкован к нескольким командам.
+CREATE TABLE IF NOT EXISTS team_file_links (
+    team_id    UUID NOT NULL REFERENCES teams(id) ON DELETE CASCADE,
+    file_id    UUID NOT NULL REFERENCES files(id) ON DELETE CASCADE,
+    added_by   UUID NOT NULL REFERENCES users(id),
+    added_at   TIMESTAMP DEFAULT now(),
+    PRIMARY KEY (team_id, file_id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_tfl_team ON team_file_links(team_id);
+CREATE INDEX IF NOT EXISTS idx_tfl_file ON team_file_links(file_id);
+
 -- ============================================
 -- INDEXES
 -- ============================================

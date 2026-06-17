@@ -3,6 +3,30 @@
 let currentFileId = '';
 let selectedFiles = [];
 
+// Reload whichever file grid is currently visible
+function reloadCurrentFilesView() {
+  const teamView = document.getElementById('section-team-view');
+  if (teamView && teamView.style.display !== 'none' &&
+      typeof currentTeamId !== 'undefined' && currentTeamId) {
+    if (typeof loadTeamFiles === 'function') loadTeamFiles(currentTeamId);
+    return;
+  }
+  const sharedView = document.getElementById('section-shared');
+  if (sharedView && sharedView.style.display !== 'none') {
+    if (typeof loadShared === 'function') loadShared();
+    return;
+  }
+  loadFiles();
+}
+
+// Stop click bubbling from action buttons up to the card
+document.addEventListener('click', (e) => {
+  if (e.target.closest('.file-actions')) {
+    e.stopPropagation();
+  }
+}, false);
+
+
 async function loadFiles() {
   const grid = document.getElementById('files-grid');
   const empty = document.getElementById('empty-state');
@@ -22,7 +46,7 @@ async function loadFiles() {
     }
     empty.style.display = 'none';
     grid.innerHTML = files.map(f => `
-      <div class="file-card">
+     <div class="file-card" onclick="openFileDetails('${f.file_id}','${f.filename}')" style="cursor:pointer;">
         <div class="file-icon">${getFileIcon(f.filename)}</div>
         <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px">
           <div class="file-name">${f.filename}</div>
@@ -32,11 +56,11 @@ async function loadFiles() {
           <span>${formatSize(f.size)}</span>
         </div>
         <div class="file-actions">
-            <button class="btn-sm" onclick="showHistory('${f.file_id}','${f.filename}')">History</button>
-            <button class="btn-sm" onclick="downloadFile('${f.file_id}','${f.filename}')">Download</button>
-            <button class="btn-sm" onclick="openShareModal('${f.file_id}','${f.filename}')">Share</button>
-            <button class="btn-sm danger" onclick="deleteFile('${f.file_id}')">Delete</button>
-            </div>
+            <button class="btn-icon" data-tooltip="History" onclick="showHistory('${f.file_id}','${f.filename}')">🕒</button>
+            <button class="btn-icon" data-tooltip="Download" onclick="downloadFile('${f.file_id}','${f.filename}')">⬇️</button>
+            <button class="btn-icon" data-tooltip="Share" onclick="openShareModal('${f.file_id}','${f.filename}')">🔗</button>
+            <button class="btn-icon danger" data-tooltip="Delete" onclick="deleteFile('${f.file_id}')">🗑️</button>
+        </div>
       </div>
     `).join('');
   } catch(e) {
@@ -191,9 +215,21 @@ async function deleteFile(fileId) {
       method: 'DELETE',
       headers: { 'Authorization': 'Bearer ' + getToken() }
     });
-    if (res.ok) { showToast('File deleted', 'success'); loadFiles(); }
-    else showToast('Delete failed', 'error');
-  } catch(e) { showToast('Delete failed', 'error'); }
+    if (res.ok) {
+      showToast('File deleted', 'success');
+      // Reload the current view's file list
+      if (typeof currentTeamId !== 'undefined' && currentTeamId &&
+          document.getElementById('section-team-view').style.display !== 'none') {
+        loadTeamFiles(currentTeamId);
+      } else {
+        loadFiles();
+      }
+    } else {
+      showToast('Delete failed', 'error');
+    }
+  } catch (e) {
+    showToast('Delete failed', 'error');
+  }
 }
 
 // ── DOWNLOAD ──
@@ -251,7 +287,7 @@ async function revertFile(versionNum) {
       headers: { 'Authorization': 'Bearer ' + getToken(), 'Content-Type': 'application/json' },
       body: JSON.stringify({ version_num: versionNum })
     });
-    if (res.ok) { showToast(`Reverted to v${versionNum}`, 'success'); closeModal(); loadFiles(); }
+    if (res.ok) { showToast(`Reverted to v${versionNum}`, 'success'); closeModal(); reloadCurrentFilesView(); }
     else showToast('Revert failed', 'error');
   } catch(e) { showToast('Revert failed', 'error'); }
 }
@@ -289,7 +325,7 @@ async function loadShared() {
         : '';
 
       return `
-        <div class="file-card">
+       <div class="file-card" onclick="openFileDetails('${f.file_id}','${f.filename}')" style="cursor:pointer;">
           <div class="file-icon">${getFileIcon(f.filename)}</div>
           <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px">
             <div class="file-name">${f.filename}</div>

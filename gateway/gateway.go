@@ -146,6 +146,7 @@ func (gw *Gateway) handleUpload(w http.ResponseWriter, r *http.Request, userID s
 		Content:        content,
 		UserId:         userID,
 		Comment:        r.FormValue("comment"),
+		TeamId:         r.FormValue("team_id"),
 		BasedOnVersion: basedOn,
 	})
 	if err != nil {
@@ -191,6 +192,10 @@ func (gw *Gateway) handleFiles(w http.ResponseWriter, r *http.Request, userID st
 		gw.handleRevert(w, r, fileID, userID)
 		return
 	}
+	if len(parts) == 2 && parts[1] == "teams" && r.Method == http.MethodGet {
+		gw.handleListFileTeams(w, r, fileID, userID)
+		return
+	}
 
 	switch r.Method {
 	case http.MethodGet:
@@ -203,8 +208,10 @@ func (gw *Gateway) handleFiles(w http.ResponseWriter, r *http.Request, userID st
 }
 
 func (gw *Gateway) handleListFiles(w http.ResponseWriter, r *http.Request, userID string) {
+	teamID := r.URL.Query().Get("team_id")
 	resp, err := gw.fileClient.ListFiles(context.Background(), &filepb.ListFilesRequest{
 		UserId: userID,
+		TeamId: teamID,
 	})
 	if err != nil {
 		handleGRPCError(w, err)
@@ -675,6 +682,18 @@ func (gw *Gateway) handleSearchUsers(w http.ResponseWriter, r *http.Request, use
 
 func (gw *Gateway) handleListSharedFiles(w http.ResponseWriter, r *http.Request, userID string) {
 	resp, err := gw.fileClient.ListSharedFiles(context.Background(), &filepb.ListSharedFilesRequest{
+		UserId: userID,
+	})
+	if err != nil {
+		handleGRPCError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, resp)
+}
+
+func (gw *Gateway) handleListFileTeams(w http.ResponseWriter, r *http.Request, fileID, userID string) {
+	resp, err := gw.fileClient.ListFileTeams(context.Background(), &filepb.ListFileTeamsRequest{
+		FileId: fileID,
 		UserId: userID,
 	})
 	if err != nil {

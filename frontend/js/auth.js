@@ -1,7 +1,5 @@
 // ============ AUTH ============
 
-let userEmail = localStorage.getItem('fv_email') || '';
-
 function switchTab(tab) {
   document.getElementById('login-form').style.display = tab === 'login' ? 'block' : 'none';
   document.getElementById('register-form').style.display = tab === 'register' ? 'block' : 'none';
@@ -52,9 +50,9 @@ async function register() {
 function logout() {
   localStorage.removeItem('fv_token');
   localStorage.removeItem('fv_email');
-  userEmail = '';
-  document.getElementById('auth-page').style.display = 'flex';
-  document.getElementById('app-page').style.display = 'none';
+  // Полный reload сбрасывает все JS-переменные (currentTeamRole, currentFileId и т.п.),
+  // чтобы при логине другого user-а не было следов старой сессии
+  window.location.reload();
 }
 
 function showApp() {

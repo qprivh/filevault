@@ -98,6 +98,8 @@ type Permission struct {
 	Perms         *Perms                 `protobuf:"bytes,5,opt,name=perms,proto3" json:"perms,omitempty"`
 	GrantedBy     string                 `protobuf:"bytes,6,opt,name=granted_by,json=grantedBy,proto3" json:"granted_by,omitempty"`
 	GrantedAt     string                 `protobuf:"bytes,7,opt,name=granted_at,json=grantedAt,proto3" json:"granted_at,omitempty"`
+	Username      string                 `protobuf:"bytes,8,opt,name=username,proto3" json:"username,omitempty"`
+	Email         string                 `protobuf:"bytes,9,opt,name=email,proto3" json:"email,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -177,6 +179,20 @@ func (x *Permission) GetGrantedBy() string {
 func (x *Permission) GetGrantedAt() string {
 	if x != nil {
 		return x.GrantedAt
+	}
+	return ""
+}
+
+func (x *Permission) GetUsername() string {
+	if x != nil {
+		return x.Username
+	}
+	return ""
+}
+
+func (x *Permission) GetEmail() string {
+	if x != nil {
+		return x.Email
 	}
 	return ""
 }
@@ -840,7 +856,7 @@ const file_proto_permission_permission_proto_rawDesc = "" +
 	"\tcan_write\x18\x02 \x01(\bR\bcanWrite\x12\x1d\n" +
 	"\n" +
 	"can_delete\x18\x03 \x01(\bR\tcanDelete\x12\x1b\n" +
-	"\tcan_share\x18\x04 \x01(\bR\bcanShare\"\xe2\x01\n" +
+	"\tcan_share\x18\x04 \x01(\bR\bcanShare\"\x94\x02\n" +
 	"\n" +
 	"Permission\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x17\n" +
@@ -852,7 +868,9 @@ const file_proto_permission_permission_proto_rawDesc = "" +
 	"\n" +
 	"granted_by\x18\x06 \x01(\tR\tgrantedBy\x12\x1d\n" +
 	"\n" +
-	"granted_at\x18\a \x01(\tR\tgrantedAt\"\xbf\x01\n" +
+	"granted_at\x18\a \x01(\tR\tgrantedAt\x12\x1a\n" +
+	"\busername\x18\b \x01(\tR\busername\x12\x14\n" +
+	"\x05email\x18\t \x01(\tR\x05email\"\xbf\x01\n" +
 	"\x16GrantPermissionRequest\x12\x17\n" +
 	"\auser_id\x18\x01 \x01(\tR\x06userId\x12\x1f\n" +
 	"\vresource_id\x18\x02 \x01(\tR\n" +
