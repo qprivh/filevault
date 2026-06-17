@@ -1,0 +1,21 @@
+# Development override: re-exposes internal gRPC service ports on host.
+# Used for running integration tests directly from host machine.
+# Usage: docker-compose -f docker-compose.yml -f docker-compose.dev.yml up -d
+#
+# DO NOT USE IN PRODUCTION — internal services bypass gateway authentication.
+
+services:
+  auth-service:
+    ports: ["50051:50051"]
+  file-service:
+    ports: ["50052:50052"]
+  version-service:
+    ports: ["50053:50053"]
+  audit-service:
+    ports: ["50054:50054"]
+  team-service:
+    ports: ["50055:50055"]
+  permission-service:
+    ports: ["50056:50056"]
+  conflict-service:
+    ports: ["50057:50057"]
