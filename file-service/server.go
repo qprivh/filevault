@@ -32,6 +32,24 @@ func (s *fileServer) UploadFile(ctx context.Context, req *pb.UploadRequest) (*pb
 	hash := sha256.Sum256(req.Content)
 	fileHash := hex.EncodeToString(hash[:])
 
+	// 0.6 — Team membership check
+	if req.TeamId != "" {
+		var role string
+		err := s.db.QueryRowContext(ctx,
+			`SELECT role FROM team_members WHERE team_id = $1 AND user_id = $2`,
+			req.TeamId, req.UserId,
+		).Scan(&role)
+		if err == sql.ErrNoRows {
+			return nil, status.Error(codes.PermissionDenied, "not a member of the specified team")
+		}
+		if err != nil {
+			return nil, status.Error(codes.Internal, "db error checking team membership")
+		}
+		if role != "admin" && role != "editor" {
+			return nil, status.Error(codes.PermissionDenied, "viewer role cannot upload files")
+		}
+	}
+
 	// Открываем транзакцию
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
@@ -66,15 +84,23 @@ func (s *fileServer) UploadFile(ctx context.Context, req *pb.UploadRequest) (*pb
 	).Scan(&existingPath, &existingHash)
 	hashExists := hashErr == nil
 
-	// 4. Ищем файл с таким именем у пользователя
-	var fileID string
+	// 4. Ищем файл с таким именем — свой или shared с правом записи
+	// (свой приоритетнее через ORDER BY)
+	var fileID, fileOwnerID string
 	nameErr := tx.QueryRowContext(ctx,
-		`SELECT id FROM files
-		 WHERE name = $1 AND owner_id = $2 AND is_deleted = false
+		`SELECT f.id, f.owner_id FROM files f
+		 WHERE f.name = $1 AND f.is_deleted = false
+		   AND (f.owner_id = $2 OR EXISTS (
+		     SELECT 1 FROM permissions p
+		     WHERE p.resource_id = f.id AND p.user_id = $2
+		       AND p.resource_type = 'file' AND p.can_write = true
+		   ))
+		 ORDER BY (f.owner_id = $2) DESC
 		 LIMIT 1`,
 		req.Filename, req.UserId,
-	).Scan(&fileID)
+	).Scan(&fileID, &fileOwnerID)
 	nameExists := nameErr == nil
+	_ = fileOwnerID // зарезервировано для audit logging
 
 	if nameExists {
 		var lastVersion int32
