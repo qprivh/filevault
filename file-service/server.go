@@ -542,3 +542,37 @@ func linkToTeam(ctx context.Context, tx *sql.Tx, teamID, fileID, addedBy string)
 	)
 	return err
 }
+
+// ListFileTeams — возвращает команды в которые залинкован файл.
+// Доступ: owner файла или member команды где файл есть.
+func (s *fileServer) ListFileTeams(ctx context.Context, req *pb.ListFileTeamsRequest) (*pb.ListFileTeamsResponse, error) {
+	if err := s.checkFileAccess(ctx, req.FileId, req.UserId, false); err != nil {
+		return nil, err
+	}
+
+	rows, err := s.db.QueryContext(ctx,
+		`SELECT t.id, t.name, tfl.added_at, COALESCE(u.username, '')
+		 FROM team_file_links tfl
+		 JOIN teams t ON t.id = tfl.team_id
+		 LEFT JOIN users u ON u.id = tfl.added_by
+		 WHERE tfl.file_id = $1
+		 ORDER BY tfl.added_at DESC`,
+		req.FileId,
+	)
+	if err != nil {
+		return nil, status.Error(codes.Internal, "db error")
+	}
+	defer rows.Close()
+
+	var teams []*pb.FileTeam
+	for rows.Next() {
+		ft := &pb.FileTeam{}
+		var addedAt time.Time
+		if err := rows.Scan(&ft.TeamId, &ft.TeamName, &addedAt, &ft.AddedBy); err != nil {
+			continue
+		}
+		ft.AddedAt = addedAt.Format(time.RFC3339)
+		teams = append(teams, ft)
+	}
+	return &pb.ListFileTeamsResponse{Teams: teams}, nil
+}

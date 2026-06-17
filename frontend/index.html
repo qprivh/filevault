@@ -13,6 +13,7 @@
 <script src="/js/teams.js" defer></script>
 <script src="/js/permissions.js" defer></script>
 <script src="/js/conflicts.js" defer></script> 
+<script src="/js/file-details.js" defer></script>
 <script src="/js/app.js" defer></script>
 </head>
 <body>
@@ -227,12 +228,28 @@
   </div>
 </div>
 
-<!-- History Modal -->
-<div class="modal-overlay" id="history-modal">
-  <div class="modal">
-    <button class="modal-close" onclick="closeModal()">✕</button>
-    <div class="modal-title" id="modal-file-name">Version History</div>
-    <div id="history-list"></div>
+<!-- File Details Modal -->
+<div class="modal-overlay" id="filedetails-modal">
+  <div class="modal" style="width:700px; max-width:90vw;">
+    <button class="modal-close" onclick="closeFileDetailsModal()">✕</button>
+
+    <div class="filedetails-header">
+      <div class="filedetails-icon" id="fd-icon">📄</div>
+      <div style="flex:1; min-width:0;">
+        <div class="modal-title" id="fd-filename" style="margin-bottom:4px;">filename</div>
+        <div class="filedetails-meta" id="fd-meta"></div>
+      </div>
+    </div>
+
+    <div class="team-tabs" style="margin-top:18px;">
+      <button class="team-tab active" id="fd-tab-overview"  onclick="switchFileDetailsTab('overview')">📋 Overview</button>
+      <button class="team-tab"        id="fd-tab-history"   onclick="switchFileDetailsTab('history')">🕒 History</button>
+      <button class="team-tab"        id="fd-tab-sharing"   onclick="switchFileDetailsTab('sharing')">🔗 Sharing</button>
+    </div>
+
+    <div id="fd-overview" style="margin-top:18px;"></div>
+    <div id="fd-history"  style="display:none; margin-top:18px;"></div>
+    <div id="fd-sharing"  style="display:none; margin-top:18px;"></div>
   </div>
 </div>
 

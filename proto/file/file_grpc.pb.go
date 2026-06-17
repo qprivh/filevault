@@ -24,6 +24,7 @@ const (
 	FileService_DeleteFile_FullMethodName      = "/file.FileService/DeleteFile"
 	FileService_ListFiles_FullMethodName       = "/file.FileService/ListFiles"
 	FileService_ListSharedFiles_FullMethodName = "/file.FileService/ListSharedFiles"
+	FileService_ListFileTeams_FullMethodName   = "/file.FileService/ListFileTeams"
 )
 
 // FileServiceClient is the client API for FileService service.
@@ -35,6 +36,7 @@ type FileServiceClient interface {
 	DeleteFile(ctx context.Context, in *DeleteFileRequest, opts ...grpc.CallOption) (*DeleteFileResponse, error)
 	ListFiles(ctx context.Context, in *ListFilesRequest, opts ...grpc.CallOption) (*ListFilesResponse, error)
 	ListSharedFiles(ctx context.Context, in *ListSharedFilesRequest, opts ...grpc.CallOption) (*ListSharedFilesResponse, error)
+	ListFileTeams(ctx context.Context, in *ListFileTeamsRequest, opts ...grpc.CallOption) (*ListFileTeamsResponse, error)
 }
 
 type fileServiceClient struct {
@@ -95,6 +97,16 @@ func (c *fileServiceClient) ListSharedFiles(ctx context.Context, in *ListSharedF
 	return out, nil
 }
 
+func (c *fileServiceClient) ListFileTeams(ctx context.Context, in *ListFileTeamsRequest, opts ...grpc.CallOption) (*ListFileTeamsResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ListFileTeamsResponse)
+	err := c.cc.Invoke(ctx, FileService_ListFileTeams_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // FileServiceServer is the server API for FileService service.
 // All implementations must embed UnimplementedFileServiceServer
 // for forward compatibility.
@@ -104,6 +116,7 @@ type FileServiceServer interface {
 	DeleteFile(context.Context, *DeleteFileRequest) (*DeleteFileResponse, error)
 	ListFiles(context.Context, *ListFilesRequest) (*ListFilesResponse, error)
 	ListSharedFiles(context.Context, *ListSharedFilesRequest) (*ListSharedFilesResponse, error)
+	ListFileTeams(context.Context, *ListFileTeamsRequest) (*ListFileTeamsResponse, error)
 	mustEmbedUnimplementedFileServiceServer()
 }
 
@@ -128,6 +141,9 @@ func (UnimplementedFileServiceServer) ListFiles(context.Context, *ListFilesReque
 }
 func (UnimplementedFileServiceServer) ListSharedFiles(context.Context, *ListSharedFilesRequest) (*ListSharedFilesResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method ListSharedFiles not implemented")
+}
+func (UnimplementedFileServiceServer) ListFileTeams(context.Context, *ListFileTeamsRequest) (*ListFileTeamsResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method ListFileTeams not implemented")
 }
 func (UnimplementedFileServiceServer) mustEmbedUnimplementedFileServiceServer() {}
 func (UnimplementedFileServiceServer) testEmbeddedByValue()                     {}
@@ -240,6 +256,24 @@ func _FileService_ListSharedFiles_Handler(srv interface{}, ctx context.Context, 
 	return interceptor(ctx, in, info, handler)
 }
 
+func _FileService_ListFileTeams_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ListFileTeamsRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(FileServiceServer).ListFileTeams(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: FileService_ListFileTeams_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(FileServiceServer).ListFileTeams(ctx, req.(*ListFileTeamsRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // FileService_ServiceDesc is the grpc.ServiceDesc for FileService service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -266,6 +300,10 @@ var FileService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "ListSharedFiles",
 			Handler:    _FileService_ListSharedFiles_Handler,
+		},
+		{
+			MethodName: "ListFileTeams",
+			Handler:    _FileService_ListFileTeams_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},

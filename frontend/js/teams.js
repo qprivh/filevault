@@ -129,12 +129,12 @@ async function loadTeamFiles(teamId) {
     const canShare  = currentTeamRole === 'admin';
 
     grid.innerHTML = files.map(f => {
-      const historyBtn  = `<button class="btn-sm" onclick="showHistory('${f.file_id}','${f.filename}')">History</button>`;
-      const downloadBtn = `<button class="btn-sm" onclick="downloadFile('${f.file_id}','${f.filename}')">Download</button>`;
-      const shareBtn    = canShare  ? `<button class="btn-sm" onclick="openShareModal('${f.file_id}','${f.filename}')">Share</button>` : '';
-      const deleteBtn   = canDelete ? `<button class="btn-sm danger" onclick="deleteFile('${f.file_id}','${f.filename}')">Delete</button>` : '';
+     const historyBtn  = `<button class="btn-icon" data-tooltip="History" onclick="showHistory('${f.file_id}','${f.filename}')">🕒</button>`;
+      const downloadBtn = `<button class="btn-icon" data-tooltip="Download" onclick="downloadFile('${f.file_id}','${f.filename}')">⬇️</button>`;
+      const shareBtn    = canShare  ? `<button class="btn-icon" data-tooltip="Share" onclick="openShareModal('${f.file_id}','${f.filename}')">🔗</button>` : '';
+      const deleteBtn   = canDelete ? `<button class="btn-icon danger" data-tooltip="Delete" onclick="deleteFile('${f.file_id}','${f.filename}')">🗑️</button>` : '';
       return `
-        <div class="file-card">
+       <div class="file-card" onclick="openFileDetails('${f.file_id}','${f.filename}')" style="cursor:pointer;">
           <div class="file-icon">${getFileIcon(f.filename)}</div>
           <div class="file-name">${f.filename}</div>
           <div class="file-meta">

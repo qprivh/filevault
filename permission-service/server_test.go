@@ -287,12 +287,12 @@ func TestListResourcePermissions_Success(t *testing.T) {
 	rows := sqlmock.NewRows([]string{
 		"id", "user_id", "resource_id", "resource_type",
 		"can_read", "can_write", "can_delete", "can_share",
-		"granted_by", "granted_at",
+		"granted_by", "granted_at", "username", "email",
 	}).
-		AddRow("p1", "u1", "file-1", "file", true, false, false, false, "owner", time.Now()).
-		AddRow("p2", "u2", "file-1", "file", true, true, false, false, "owner", time.Now())
+		AddRow("p1", "u1", "file-1", "file", true, false, false, false, "owner", time.Now(), "alice", "alice@test.com").
+		AddRow("p2", "u2", "file-1", "file", true, true, false, false, "owner", time.Now(), "bob", "bob@test.com")
 
-	mock.ExpectQuery("SELECT id, user_id, resource_id").
+	mock.ExpectQuery("SELECT p\\.id").
 		WithArgs("file-1").
 		WillReturnRows(rows)
 
@@ -335,12 +335,12 @@ func TestListUserPermissions_Success(t *testing.T) {
 	rows := sqlmock.NewRows([]string{
 		"id", "user_id", "resource_id", "resource_type",
 		"can_read", "can_write", "can_delete", "can_share",
-		"granted_by", "granted_at",
+		"granted_by", "granted_at", "username", "email",
 	}).
-		AddRow("p1", "user-1", "file-1", "file", true, false, false, false, "o1", time.Now()).
-		AddRow("p2", "user-1", "file-2", "file", true, true, false, false, "o2", time.Now())
+		AddRow("p1", "user-1", "file-1", "file", true, false, false, false, "o1", time.Now(), "u", "u@test.com").
+		AddRow("p2", "user-1", "file-2", "file", true, true, false, false, "o2", time.Now(), "u", "u@test.com")
 
-	mock.ExpectQuery("SELECT id, user_id, resource_id").
+	mock.ExpectQuery("SELECT p.id").
 		WithArgs("user-1").
 		WillReturnRows(rows)
 
@@ -360,12 +360,12 @@ func TestListUserPermissions_Empty(t *testing.T) {
 	db, mock, _ := sqlmock.New()
 	defer db.Close()
 
-	mock.ExpectQuery("SELECT id, user_id, resource_id").
+	mock.ExpectQuery("SELECT p\\.id").
 		WithArgs("loner").
 		WillReturnRows(sqlmock.NewRows([]string{
 			"id", "user_id", "resource_id", "resource_type",
 			"can_read", "can_write", "can_delete", "can_share",
-			"granted_by", "granted_at",
+			"granted_by", "granted_at", "username", "email",
 		}))
 
 	server := &permissionServer{db: db}

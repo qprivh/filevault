@@ -50,6 +50,16 @@ async function api(path, options = {}) {
   return data;
 }
 
+function formatDate(s) {
+  if (!s) return '—';
+  const d = new Date(s);
+  if (isNaN(d)) return s;
+  return d.toLocaleString('ru-RU', {
+    year: 'numeric', month: '2-digit', day: '2-digit',
+    hour: '2-digit', minute: '2-digit'
+  });
+}
+
 // Shortcuts
 const apiGet    = (path) => api(path);
 const apiPost   = (path, body) => api(path, { method: 'POST', body });

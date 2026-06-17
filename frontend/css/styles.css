@@ -443,3 +443,103 @@
   border-radius: 8px;
   margin-bottom: 8px;
 }
+
+/* === Icon buttons with tooltips === */
+.btn-icon {
+  background: var(--surface2);
+  color: var(--text);
+  border: 1px solid var(--border);
+  padding: 0;
+  width: 32px;
+  height: 32px;
+  border-radius: 7px;
+  font-size: 15px;
+  line-height: 1;
+  cursor: pointer;
+  transition: all 0.15s;
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+.btn-icon:hover {
+  background: var(--surface);
+  border-color: var(--primary, #7c5cff);
+  transform: translateY(-1px);
+}
+.btn-icon.danger:hover {
+  border-color: #ff5c5c;
+  color: #ff5c5c;
+}
+
+/* Tooltip */
+.btn-icon[data-tooltip]::after {
+  content: attr(data-tooltip);
+  position: absolute;
+  bottom: calc(100% + 6px);
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 5px 10px;
+  background: var(--bg);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  font-size: 11px;
+  font-family: var(--mono);
+  white-space: nowrap;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.15s 0.3s;
+  z-index: 100;
+}
+.btn-icon[data-tooltip]:hover::after {
+  opacity: 1;
+}
+
+/* File actions row — proper alignment */
+.file-actions {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-top: 12px;
+}
+
+.filedetails-header {
+  display: flex;
+  gap: 16px;
+  align-items: flex-start;
+}
+.filedetails-icon {
+  font-size: 48px;
+  flex-shrink: 0;
+  line-height: 1;
+}
+.filedetails-meta {
+  font-family: var(--mono);
+  font-size: 12px;
+  color: var(--muted);
+}
+.fd-row {
+  display: flex;
+  justify-content: space-between;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--border);
+}
+.fd-row:last-child { border-bottom: none; }
+.fd-row-label {
+  color: var(--muted);
+  font-family: var(--mono);
+  font-size: 12px;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+}
+.fd-row-value {
+  color: var(--text);
+  font-size: 13px;
+  text-align: right;
+  word-break: break-all;
+}
+.file-card .file-actions { 
+  pointer-events: auto;
+}

@@ -28,8 +28,9 @@ message Permission {
     Perms  perms         = 5;
     string granted_by    = 6;
     string granted_at    = 7;
+    string username      = 8;
+    string email         = 9;
 }
-
 message GrantPermissionRequest {
     string user_id       = 1;  // кому даём
     string resource_id   = 2;
