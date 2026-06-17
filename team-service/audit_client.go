@@ -2,49 +2,53 @@ package main
 
 import (
 	"context"
+	"database/sql"
 	"log"
-	"time"
-
-	pb "filevault/proto/audit"
-
-	"google.golang.org/grpc"
-	"google.golang.org/grpc/credentials/insecure"
 )
 
-type AuditClient struct {
-	client pb.AuditServiceClient
-}
+type AuditClient struct{}
 
 func newAuditClient(addr string) *AuditClient {
-	if addr == "" {
-		return nil
-	}
-	conn, err := grpc.NewClient(addr,
-		grpc.WithTransportCredentials(insecure.NewCredentials()),
-	)
-	if err != nil {
-		log.Printf("audit client connection failed: %v", err)
-		return nil
-	}
-	return &AuditClient{client: pb.NewAuditServiceClient(conn)}
+	_ = addr
+	return &AuditClient{}
 }
 
-// Log — отправляет лог асинхронно, не блокирует
-func (a *AuditClient) Log(userID, action, resourceID, details string) {
-	if a == nil {
+func (a *AuditClient) LogTx(ctx context.Context, tx *sql.Tx, userID, action, resourceID, details string) {
+	if a == nil || tx == nil {
 		return
 	}
-	go func() {
-		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
-		defer cancel()
-		_, err := a.client.LogAction(ctx, &pb.LogActionRequest{
-			UserId:     userID,
-			Action:     action,
-			ResourceId: resourceID,
-			Details:    details,
-		})
-		if err != nil {
-			log.Printf("audit log failed: %v", err)
-		}
-	}()
+	var resID interface{}
+	if resourceID != "" {
+		resID = resourceID
+	}
+	if details == "" {
+		details = "{}"
+	}
+	if _, err := tx.ExecContext(ctx,
+		`INSERT INTO audit_outbox (user_id, action, resource_id, details)
+		 VALUES ($1, $2, $3, $4::jsonb)`,
+		userID, action, resID, details,
+	); err != nil {
+		log.Printf("audit outbox insert (tx) failed: %v", err)
+	}
+}
+
+func (a *AuditClient) Log(ctx context.Context, db *sql.DB, userID, action, resourceID, details string) {
+	if a == nil || db == nil {
+		return
+	}
+	var resID interface{}
+	if resourceID != "" {
+		resID = resourceID
+	}
+	if details == "" {
+		details = "{}"
+	}
+	if _, err := db.ExecContext(ctx,
+		`INSERT INTO audit_outbox (user_id, action, resource_id, details)
+		 VALUES ($1, $2, $3, $4::jsonb)`,
+		userID, action, resID, details,
+	); err != nil {
+		log.Printf("audit outbox insert failed: %v", err)
+	}
 }

@@ -93,7 +93,7 @@ func (s *teamServer) CreateTeam(ctx context.Context, req *pb.CreateTeamRequest) 
 		return nil, status.Error(codes.Internal, "commit failed")
 	}
 
-	s.audit.Log(req.UserId, "team_create", teamID, `{"name":"`+req.Name+`"}`)
+	s.audit.Log(ctx, s.db, req.UserId, "team_create", teamID, `{"name":"`+req.Name+`"}`)
 
 	return &pb.CreateTeamResponse{
 		Team: &pb.Team{
@@ -153,7 +153,7 @@ func (s *teamServer) AddMember(ctx context.Context, req *pb.AddMemberRequest) (*
 		return nil, status.Errorf(codes.Internal, "failed to add member: %v", err)
 	}
 
-	s.audit.Log(req.UserId, "team_member_add", req.TeamId,
+	s.audit.Log(ctx, s.db, req.UserId, "team_member_add", req.TeamId,
 		`{"member":"`+req.MemberId+`","role":"`+req.Role+`"}`)
 
 	return &pb.AddMemberResponse{Success: true, Message: "member added"}, nil
@@ -178,7 +178,7 @@ func (s *teamServer) RemoveMember(ctx context.Context, req *pb.RemoveMemberReque
 		return nil, status.Error(codes.NotFound, "member not in team")
 	}
 
-	s.audit.Log(req.UserId, "team_member_remove", req.TeamId,
+	s.audit.Log(ctx, s.db, req.UserId, "team_member_remove", req.TeamId,
 		`{"member":"`+req.MemberId+`"}`)
 
 	return &pb.RemoveMemberResponse{Success: true, Message: "member removed"}, nil
@@ -206,7 +206,7 @@ func (s *teamServer) UpdateMemberRole(ctx context.Context, req *pb.UpdateMemberR
 		return nil, status.Error(codes.NotFound, "member not found")
 	}
 
-	s.audit.Log(req.UserId, "team_role_update", req.TeamId,
+	s.audit.Log(ctx, s.db, req.UserId, "team_role_update", req.TeamId,
 		`{"member":"`+req.MemberId+`","new_role":"`+req.NewRole+`"}`)
 
 	return &pb.UpdateMemberRoleResponse{Success: true, Message: "role updated"}, nil
