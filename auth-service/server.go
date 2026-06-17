@@ -53,7 +53,7 @@ func (s *authServer) Register(ctx context.Context, req *pb.RegisterRequest) (*pb
 		return nil, status.Errorf(codes.Internal, "failed to create user: %v", err)
 	}
 
-	s.audit.Log(userID, "register", userID, `{"email":"`+req.Email+`"}`)
+	s.audit.Log(ctx, s.db, userID, "register", userID, `{"email":"`+req.Email+`"}`)
 
 	return &pb.RegisterResponse{
 		UserId:  userID,
@@ -94,7 +94,7 @@ func (s *authServer) Login(ctx context.Context, req *pb.LoginRequest) (*pb.Login
 		return nil, status.Error(codes.Internal, "failed to generate refresh token")
 	}
 
-	s.audit.Log(userID, "login", userID, `{"email":"`+req.Email+`"}`)
+	s.audit.Log(ctx, s.db, userID, "login", userID, `{"email":"`+req.Email+`"}`)
 
 	return &pb.LoginResponse{
 		AccessToken:  accessToken,

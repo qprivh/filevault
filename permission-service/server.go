@@ -84,7 +84,7 @@ func (s *permissionServer) GrantPermission(ctx context.Context, req *pb.GrantPer
 		return nil, status.Errorf(codes.Internal, "failed to grant: %v", err)
 	}
 
-	s.audit.Log(req.GrantedBy, "permission_grant", req.ResourceId,
+	s.audit.Log(ctx, s.db, req.GrantedBy, "permission_grant", req.ResourceId,
 		`{"user":"`+req.UserId+`","resource_type":"`+req.ResourceType+`"}`)
 
 	return &pb.GrantPermissionResponse{Id: permID, Success: true}, nil
@@ -113,7 +113,7 @@ func (s *permissionServer) RevokePermission(ctx context.Context, req *pb.RevokeP
 		return nil, status.Error(codes.NotFound, "permission not found")
 	}
 
-	s.audit.Log(req.RevokedBy, "permission_revoke", req.ResourceId,
+	s.audit.Log(ctx, s.db, req.RevokedBy, "permission_revoke", req.ResourceId,
 		`{"user":"`+req.UserId+`"}`)
 
 	return &pb.RevokePermissionResponse{Success: true, Message: "permission revoked"}, nil
@@ -195,7 +195,7 @@ func (s *permissionServer) UpdatePermission(ctx context.Context, req *pb.UpdateP
 		return nil, status.Error(codes.NotFound, "permission not found")
 	}
 
-	s.audit.Log(req.UpdatedBy, "permission_update", req.ResourceId,
+	s.audit.Log(ctx, s.db, req.UpdatedBy, "permission_update", req.ResourceId,
 		`{"user":"`+req.UserId+`"}`)
 
 	return &pb.UpdatePermissionResponse{Success: true, Message: "permission updated"}, nil

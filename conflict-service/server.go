@@ -43,7 +43,7 @@ func (s *conflictServer) DetectConflict(ctx context.Context, req *pb.DetectConfl
 		return nil, status.Errorf(codes.Internal, "failed to record conflict: %v", err)
 	}
 
-	s.audit.Log(req.UserId, "conflict_detected", req.FileId,
+	s.audit.Log(ctx, s.db, req.UserId, "conflict_detected", req.FileId,
 		`{"based_on":`+itoa(int(req.BasedOnVersion))+`,"current":`+itoa(int(req.CurrentVersion))+`}`)
 
 	return &pb.DetectConflictResponse{
@@ -219,7 +219,7 @@ func (s *conflictServer) ResolveConflict(ctx context.Context, req *pb.ResolveCon
 		return nil, status.Error(codes.NotFound, "conflict not found or already resolved")
 	}
 
-	s.audit.Log(req.UserId, "conflict_resolved", req.ConflictId,
+	s.audit.Log(ctx, s.db, req.UserId, "conflict_resolved", req.ConflictId,
 		`{"resolution":"`+req.Resolution+`"}`)
 
 	return &pb.ResolveConflictResponse{
@@ -247,7 +247,7 @@ func (s *conflictServer) AbandonConflict(ctx context.Context, req *pb.AbandonCon
 		return nil, status.Error(codes.NotFound, "conflict not found or already closed")
 	}
 
-	s.audit.Log(req.UserId, "conflict_abandoned", req.ConflictId, "{}")
+	s.audit.Log(ctx, s.db, req.UserId, "conflict_abandoned", req.ConflictId, "{}")
 
 	return &pb.AbandonConflictResponse{
 		Success: true,
