@@ -471,12 +471,19 @@ Unavailable         → 503
 - [x] Permission Service
 - [x] Conflict Service
 - [x] Security audit (Etap 0): transactional uploads, fail-closed conflict, version/conflict authorization, hidden internal ports, team checks, audit outbox, schema auto-apply
-- [ ] Teams Files (members see team files automatically based on role)
-- [ ] Conflict diff/merge viewer (jsdiff + diff2html)
-- [ ] FileDetails modal
+- [x] Teams Files (Etap 1.1): reference semantics via team_file_links — members see linked files by their role
+- [x] FileDetails modal (Etap 1.2): single modal with Overview / History / Sharing tabs; Sharing shows direct permissions (with username/email) and teams the file is linked to
+- [x] Conflict diff/merge viewer (Etap 1.3): side-by-side diff via Diff2Html, Update file flow with optimistic concurrency (based_on_version), explicit file_id targeting to disambiguate same-named files; SVG icon set across all file actions
 - [ ] Folders (real table with parent_id)
 - [ ] AI service (Ollama + pgvector + RAG)
 - [ ] K8s production (healthchecks, Helm, HPA, k6 load testing)
 - [ ] CONTRIBUTING.md (Git Flow docs)
-- [ ] README.md polish
+- [x] README.md polish
 - [ ] v1.0.0 release tag
+
+## Technical debt
+
+- Add `file_hash` field to `proto/version/version.proto VersionInfo` so Overview tab can display SHA-256
+- Drop `files.team_id` column entirely (now always NULL — replaced by team_file_links)
+- K8s schema init Job (currently relying on docker-entrypoint-initdb.d)
+- Consolidate duplicate `audit_client.go` across 5 services into a shared internal package

@@ -79,19 +79,61 @@ func (s *fileServer) UploadFile(ctx context.Context, req *pb.UploadRequest) (*pb
 	).Scan(&existingPath, &existingHash)
 	hashExists := hashErr == nil
 
+	// 1.3 — если клиент явно указал file_id (Update file flow), используем его напрямую.
+	// Это критично когда у user-а несколько файлов с одним именем (personal + shared).
 	var fileID, fileOwnerID string
-	nameErr := tx.QueryRowContext(ctx,
-		`SELECT f.id, f.owner_id FROM files f
-		 WHERE f.name = $1 AND f.is_deleted = false
-		   AND (f.owner_id = $2 OR EXISTS (
-		     SELECT 1 FROM permissions p
-		     WHERE p.resource_id = f.id AND p.user_id = $2
-		       AND p.resource_type = 'file' AND p.can_write = true
-		   ))
-		 ORDER BY (f.owner_id = $2) DESC
-		 LIMIT 1`,
-		req.Filename, req.UserId,
-	).Scan(&fileID, &fileOwnerID)
+	var nameErr error
+	if req.FileId != "" {
+		if err := s.checkFileAccess(ctx, req.FileId, req.UserId, true); err != nil {
+			return nil, err
+		}
+		err = tx.QueryRowContext(ctx,
+			`SELECT id, owner_id FROM files WHERE id = $1 AND is_deleted = false`,
+			req.FileId,
+		).Scan(&fileID, &fileOwnerID)
+		if err == sql.ErrNoRows {
+			return nil, status.Error(codes.NotFound, "file not found")
+		}
+		if err != nil {
+			return nil, status.Error(codes.Internal, "db error")
+		}
+		nameErr = nil // marks "file found" path
+	} else if req.TeamId != "" {
+		// При upload в команду — приоритет: own → linked в эту команду → расшаренные с can_write
+		nameErr = tx.QueryRowContext(ctx,
+			`SELECT f.id, f.owner_id FROM files f
+			 WHERE f.name = $1 AND f.is_deleted = false
+			   AND (
+			     f.owner_id = $2
+			     OR EXISTS (
+			       SELECT 1 FROM team_file_links tfl
+			       WHERE tfl.file_id = f.id AND tfl.team_id = $3
+			     )
+			     OR EXISTS (
+			       SELECT 1 FROM permissions p
+			       WHERE p.resource_id = f.id AND p.user_id = $2
+			         AND p.resource_type = 'file' AND p.can_write = true
+			     )
+			   )
+			 ORDER BY (f.owner_id = $2) DESC, f.created_at ASC
+			 LIMIT 1`,
+			req.Filename, req.UserId, req.TeamId,
+		).Scan(&fileID, &fileOwnerID)
+	} else {
+		// Personal upload — own или явно расшаренные с can_write
+		nameErr = tx.QueryRowContext(ctx,
+			`SELECT f.id, f.owner_id FROM files f
+			 WHERE f.name = $1 AND f.is_deleted = false
+			   AND (f.owner_id = $2 OR EXISTS (
+			     SELECT 1 FROM permissions p
+			     WHERE p.resource_id = f.id AND p.user_id = $2
+			       AND p.resource_type = 'file' AND p.can_write = true
+			   ))
+			 ORDER BY (f.owner_id = $2) DESC
+			 LIMIT 1`,
+			req.Filename, req.UserId,
+		).Scan(&fileID, &fileOwnerID)
+	}
 	nameExists := nameErr == nil
 	_ = fileOwnerID
 

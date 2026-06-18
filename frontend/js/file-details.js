@@ -97,6 +97,15 @@ function renderOverview(filename, versions) {
       <div class="fd-row-label">SHA-256</div>
       <div class="fd-row-value" style="font-family:var(--mono); font-size:10px;">${latest.file_hash}</div>
     </div>` : ''}
+
+    <div style="display:flex; gap:10px; margin-top:18px;">
+      <button class="btn-primary" style="width:auto; min-width:200px;" onclick="updateFileFromOverview(${latest.version_num})">
+        ⬆ Update file
+      </button>
+      <div style="font-family:var(--mono); font-size:11px; color:var(--muted); align-self:center;">
+        Uploads new version based on v${latest.version_num} (with conflict detection)
+      </div>
+    </div>
   `;
 }
 
@@ -208,4 +217,68 @@ async function revokePermission(userId) {
   } catch (e) {
     showToast(e.message, 'error');
   }
+}
+
+// Update file — upload new version with based_on_version=currentVersion
+// If someone else updated meanwhile, server returns conflict → we open Conflict viewer
+async function updateFileFromOverview(basedOnVersion) {
+  if (!currentFileDetailsId || !currentFileDetailsData) return;
+  const filename = currentFileDetailsData.filename;
+
+  const input = document.createElement('input');
+  input.type = 'file';
+  input.onchange = async (e) => {
+    const file = e.target.files[0];
+    if (!file) return;
+
+    // Warn if user picked a file with different name (most likely a mistake)
+    if (file.name !== filename) {
+      if (!confirm(`You picked "${file.name}" but this file is "${filename}". Continue anyway? It will be uploaded as a new personal file, not an update.`)) {
+        return;
+      }
+    }
+
+    const fd = new FormData();
+    fd.append('file', file);
+    fd.append('based_on_version', String(basedOnVersion));
+    fd.append('file_id', currentFileDetailsId);
+
+    try {
+      const res = await fetch('/api/files/upload', {
+        method: 'POST',
+        headers: { 'Authorization': 'Bearer ' + getToken() },
+        body: fd,
+      });
+      const data = await res.json().catch(() => ({}));
+
+      if (!res.ok) {
+        throw new Error(data.error || 'Upload failed');
+      }
+
+      if (data.status === 'conflict') {
+        showToast('Conflict — someone else updated this file', 'error');
+        closeFileDetailsModal();
+        if (data.conflict_id && typeof openConflictModal === 'function') {
+          openConflictModal(data.conflict_id);
+        } else {
+          showSection('conflicts');
+        }
+        return;
+      }
+
+      const statusLabels = {
+        created: 'Uploaded as new file',
+        new_version: `Uploaded as v${data.version}`,
+        duplicate: 'Identical content — no upload needed',
+        content_exists: 'Content was deduplicated',
+      };
+      showToast(statusLabels[data.status] || 'Uploaded', 'success');
+      // Reload overview to show new version
+      openFileDetails(currentFileDetailsId, filename);
+      reloadCurrentFilesView();
+    } catch (err) {
+      showToast(err.message, 'error');
+    }
+  };
+  input.click();
 }

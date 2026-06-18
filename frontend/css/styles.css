@@ -543,3 +543,147 @@
 .file-card .file-actions { 
   pointer-events: auto;
 }
+/* === diff2html — dark theme === */
+#conflict-diff {
+  background: var(--bg) !important;
+  max-height: 520px !important;
+}
+#conflict-diff .d2h-file-header,
+#conflict-diff .d2h-file-stats,
+#conflict-diff .d2h-info { display: none; }
+#conflict-diff .d2h-wrapper,
+#conflict-diff .d2h-file-wrapper,
+#conflict-diff .d2h-diff-table,
+#conflict-diff .d2h-files-diff,
+#conflict-diff .d2h-file-side-diff {
+  background: var(--bg) !important;
+  border: none !important;
+}
+#conflict-diff td,
+#conflict-diff .d2h-code-line,
+#conflict-diff .d2h-code-side-line {
+  font-family: var(--mono);
+  font-size: 13px;
+  line-height: 1.55;
+  color: var(--text);
+}
+#conflict-diff .d2h-code-side-linenumber,
+#conflict-diff .d2h-code-linenumber {
+  background: var(--surface2) !important;
+  color: var(--muted) !important;
+  border: none !important;
+}
+/* additions */
+#conflict-diff .d2h-ins,
+#conflict-diff .d2h-ins .d2h-code-side-line,
+#conflict-diff td.d2h-ins {
+  background: rgba(74, 222, 128, 0.18) !important;
+  color: #c8f5d4 !important;
+}
+#conflict-diff .d2h-ins .d2h-code-line-ctn ins,
+#conflict-diff ins {
+  background: rgba(74, 222, 128, 0.55) !important;
+  color: #fff !important;
+  text-decoration: none;
+}
+/* deletions */
+#conflict-diff .d2h-del,
+#conflict-diff .d2h-del .d2h-code-side-line,
+#conflict-diff td.d2h-del {
+  background: rgba(255, 92, 92, 0.18) !important;
+  color: #ffd0d0 !important;
+}
+#conflict-diff .d2h-del .d2h-code-line-ctn del,
+#conflict-diff del {
+  background: rgba(255, 92, 92, 0.55) !important;
+  color: #fff !important;
+  text-decoration: none;
+}
+#conflict-diff .d2h-cntx,
+#conflict-diff td.d2h-cntx {
+  background: transparent !important;
+  color: var(--text) !important;
+  opacity: 0.85;
+}
+#conflict-diff .d2h-emptyplaceholder {
+  background: var(--surface) !important;
+  border-color: var(--border) !important;
+}
+
+/* Compact resolution buttons (under diff) */
+.conflict-action {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 14px;
+  background: var(--surface2);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  color: var(--text);
+  cursor: pointer;
+  text-align: left;
+  transition: all 0.15s;
+}
+.conflict-action:hover {
+  border-color: var(--primary, #7c5cff);
+  background: var(--surface);
+}
+.conflict-action-icon { font-size: 18px; line-height: 1; flex-shrink: 0; }
+.conflict-action-text { display: flex; flex-direction: column; }
+.conflict-action-title { font-weight: 700; font-size: 13px; }
+.conflict-action-desc  { font-size: 11px; color: var(--muted); margin-top: 2px; }
+/* === Conflict viewer layout === */
+.conflict-versions-bar {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 8px 14px;
+  background: var(--surface2);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  margin-bottom: 12px;
+  font-family: var(--mono);
+  font-size: 13px;
+}
+.conflict-version-label {
+  color: var(--muted);
+  text-transform: uppercase;
+  font-size: 10px;
+  letter-spacing: 0.5px;
+  margin-right: 4px;
+}
+.conflict-arrow { color: var(--muted); }
+
+#conflict-diff {
+  max-height: 55vh !important;
+  overflow: auto;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+#conflict-diff .d2h-files-diff { gap: 0; }
+#conflict-diff .d2h-file-side-diff { overflow-x: auto; }
+
+/* Custom dark scrollbar for the diff panels */
+#conflict-diff ::-webkit-scrollbar { height: 6px; width: 6px; }
+#conflict-diff ::-webkit-scrollbar-track { background: var(--surface2); }
+#conflict-diff ::-webkit-scrollbar-thumb {
+  background: var(--border);
+  border-radius: 3px;
+}
+#conflict-diff ::-webkit-scrollbar-thumb:hover { background: var(--muted); }
+
+.conflict-actions-row {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
+  margin-top: 14px;
+}
+.conflict-actions-row .conflict-action {
+  padding: 8px 10px;
+}
+.conflict-actions-row .conflict-action-title { font-size: 12px; }
+.conflict-actions-row .conflict-action-desc  { font-size: 10px; }
+.conflict-actions-row .conflict-action-icon  { font-size: 16px; }
+
+.conflict-abandon { border-color: transparent !important; color: var(--muted) !important; }
+.conflict-abandon:hover { border-color: #ff5c5c !important; color: #ff5c5c !important; }
