@@ -66,6 +66,9 @@ func (m *mockFileClient) ListFiles(ctx context.Context, in *filepb.ListFilesRequ
 func (m *mockFileClient) ListSharedFiles(ctx context.Context, in *filepb.ListSharedFilesRequest, opts ...grpc.CallOption) (*filepb.ListSharedFilesResponse, error) {
 	return &filepb.ListSharedFilesResponse{}, nil
 }
+func (m *mockFileClient) ListFileTeams(ctx context.Context, in *filepb.ListFileTeamsRequest, opts ...grpc.CallOption) (*filepb.ListFileTeamsResponse, error) {
+	return &filepb.ListFileTeamsResponse{}, nil
+}
 
 // ===== Version =====
 type mockVersionClient struct{}

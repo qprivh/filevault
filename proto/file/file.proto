@@ -18,9 +18,9 @@ message UploadRequest {
     string user_id   = 3;
     string team_id   = 4;
     string comment   = 5;
-    int32 based_on_version = 6; 
+    int32 based_on_version = 6;
+    string file_id   = 7;  // если задан — обновляем именно этот файл, игнорируем name lookup
 }
-
 message UploadResponse {
     string file_id      = 1;
     int32  version      = 2;

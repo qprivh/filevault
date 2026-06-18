@@ -45,7 +45,7 @@ async function loadFiles() {
       return;
     }
     empty.style.display = 'none';
-    grid.innerHTML = files.map(f => `
+grid.innerHTML = files.map(f => `
      <div class="file-card" onclick="openFileDetails('${f.file_id}','${f.filename}')" style="cursor:pointer;">
         <div class="file-icon">${getFileIcon(f.filename)}</div>
         <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px">
@@ -56,10 +56,8 @@ async function loadFiles() {
           <span>${formatSize(f.size)}</span>
         </div>
         <div class="file-actions">
-            <button class="btn-icon" data-tooltip="History" onclick="showHistory('${f.file_id}','${f.filename}')">🕒</button>
-            <button class="btn-icon" data-tooltip="Download" onclick="downloadFile('${f.file_id}','${f.filename}')">⬇️</button>
-            <button class="btn-icon" data-tooltip="Share" onclick="openShareModal('${f.file_id}','${f.filename}')">🔗</button>
-            <button class="btn-icon danger" data-tooltip="Delete" onclick="deleteFile('${f.file_id}')">🗑️</button>
+          <button class="btn-icon" data-tooltip="Download" onclick="downloadFile('${f.file_id}','${f.filename}')">${icon('download')}</button>
+          <button class="btn-icon danger" data-tooltip="Delete" onclick="deleteFile('${f.file_id}')">${icon('trash')}</button>
         </div>
       </div>
     `).join('');
@@ -315,13 +313,10 @@ async function loadShared() {
       if (f.can_share)  perms.push('share');
 
       const downloadBtn = f.can_read
-        ? `<button class="btn-sm" onclick="downloadFile('${f.file_id}','${f.filename}')">Download</button>`
-        : '';
-      const historyBtn = f.can_read
-        ? `<button class="btn-sm" onclick="showHistory('${f.file_id}','${f.filename}')">History</button>`
+        ? `<button class="btn-icon" data-tooltip="Download" onclick="downloadFile('${f.file_id}','${f.filename}')">${icon('download')}</button>`
         : '';
       const deleteBtn = f.can_delete
-        ? `<button class="btn-sm danger" onclick="deleteFile('${f.file_id}')">Delete</button>`
+        ? `<button class="btn-icon danger" data-tooltip="Delete" onclick="deleteFile('${f.file_id}')">${icon('trash')}</button>`
         : '';
 
       return `
@@ -339,7 +334,6 @@ async function loadShared() {
             ${perms.map(p => `<span style="background:rgba(108,99,255,0.15);color:var(--accent);padding:2px 8px;border-radius:4px;font-size:10px;font-family:var(--mono);font-weight:700;">${p}</span>`).join('')}
           </div>
           <div class="file-actions">
-            ${historyBtn}
             ${downloadBtn}
             ${deleteBtn}
           </div>

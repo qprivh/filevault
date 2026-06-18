@@ -5,6 +5,9 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>FileVault</title>
 <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&family=Syne:wght@400;600;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/diff2html@3.4.51/bundles/css/diff2html.min.css">
+<script src="https://cdn.jsdelivr.net/npm/diff@5.2.0/dist/diff.min.js" defer></script>
+<script src="https://cdn.jsdelivr.net/npm/diff2html@3.4.51/bundles/js/diff2html.min.js" defer></script>
 <link rel="stylesheet" href="/css/styles.css">
 <script src="/js/api.js" defer></script>
 <script src="/js/ui.js" defer></script>
@@ -228,6 +231,15 @@
   </div>
 </div>
 
+<!-- History / Upload Report Modal -->
+<div class="modal-overlay" id="history-modal">
+  <div class="modal">
+    <button class="modal-close" onclick="closeModal()">✕</button>
+    <div class="modal-title" id="modal-file-name">Version History</div>
+    <div id="history-list"></div>
+  </div>
+</div>
+
 <!-- File Details Modal -->
 <div class="modal-overlay" id="filedetails-modal">
   <div class="modal" style="width:700px; max-width:90vw;">
@@ -264,7 +276,7 @@
 
 <!-- Conflict Modal -->
 <div class="modal-overlay" id="conflict-modal">
-  <div class="modal" style="width:680px;">
+  <div class="modal" style="width:920px; max-width:95vw;">
     <button class="modal-close" onclick="closeConflictModal()">✕</button>
     <div class="modal-title">Resolve Conflict</div>
     <div id="conflict-modal-body"></div>

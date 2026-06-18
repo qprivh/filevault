@@ -148,6 +148,7 @@ func (gw *Gateway) handleUpload(w http.ResponseWriter, r *http.Request, userID s
 		Comment:        r.FormValue("comment"),
 		TeamId:         r.FormValue("team_id"),
 		BasedOnVersion: basedOn,
+		FileId:         r.FormValue("file_id"),
 	})
 	if err != nil {
 		handleGRPCError(w, err)

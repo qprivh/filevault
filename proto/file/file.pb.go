@@ -29,6 +29,7 @@ type UploadRequest struct {
 	TeamId         string                 `protobuf:"bytes,4,opt,name=team_id,json=teamId,proto3" json:"team_id,omitempty"`
 	Comment        string                 `protobuf:"bytes,5,opt,name=comment,proto3" json:"comment,omitempty"`
 	BasedOnVersion int32                  `protobuf:"varint,6,opt,name=based_on_version,json=basedOnVersion,proto3" json:"based_on_version,omitempty"`
+	FileId         string                 `protobuf:"bytes,7,opt,name=file_id,json=fileId,proto3" json:"file_id,omitempty"` // если задан — обновляем именно этот файл, игнорируем name lookup
 	unknownFields  protoimpl.UnknownFields
 	sizeCache      protoimpl.SizeCache
 }
@@ -103,6 +104,13 @@ func (x *UploadRequest) GetBasedOnVersion() int32 {
 		return x.BasedOnVersion
 	}
 	return 0
+}
+
+func (x *UploadRequest) GetFileId() string {
+	if x != nil {
+		return x.FileId
+	}
+	return ""
 }
 
 type UploadResponse struct {
@@ -965,14 +973,15 @@ var File_proto_file_file_proto protoreflect.FileDescriptor
 
 const file_proto_file_file_proto_rawDesc = "" +
 	"\n" +
-	"\x15proto/file/file.proto\x12\x04file\"\xbb\x01\n" +
+	"\x15proto/file/file.proto\x12\x04file\"\xd4\x01\n" +
 	"\rUploadRequest\x12\x1a\n" +
 	"\bfilename\x18\x01 \x01(\tR\bfilename\x12\x18\n" +
 	"\acontent\x18\x02 \x01(\fR\acontent\x12\x17\n" +
 	"\auser_id\x18\x03 \x01(\tR\x06userId\x12\x17\n" +
 	"\ateam_id\x18\x04 \x01(\tR\x06teamId\x12\x18\n" +
 	"\acomment\x18\x05 \x01(\tR\acomment\x12(\n" +
-	"\x10based_on_version\x18\x06 \x01(\x05R\x0ebasedOnVersion\"\xd6\x01\n" +
+	"\x10based_on_version\x18\x06 \x01(\x05R\x0ebasedOnVersion\x12\x17\n" +
+	"\afile_id\x18\a \x01(\tR\x06fileId\"\xd6\x01\n" +
 	"\x0eUploadResponse\x12\x17\n" +
 	"\afile_id\x18\x01 \x01(\tR\x06fileId\x12\x18\n" +
 	"\aversion\x18\x02 \x01(\x05R\aversion\x12\x1b\n" +
