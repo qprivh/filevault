@@ -2,6 +2,7 @@ package main
 
 import (
 	"log"
+	"filevault/internal/audit"
 	"net"
 	"os"
 
@@ -20,14 +21,14 @@ func main() {
 		log.Fatalf("failed to create storage dir: %v", err)
 	}
 
-	audit := newAuditClient(getEnv("AUDIT_SERVICE", "localhost:50054"))
+	auditClient := audit.NewClient()
 	conflict := newConflictClient(getEnv("CONFLICT_SERVICE", "localhost:50057"))
 	
 	grpcServer := grpc.NewServer()
 	pb.RegisterFileServiceServer(grpcServer, &fileServer{
 		db:          db,
 		storageRoot: storageRoot,
-		audit:       audit,
+		audit: auditClient,
 		conflict:    conflict,
 	})
 	reflection.Register(grpcServer)

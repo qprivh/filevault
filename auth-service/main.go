@@ -2,6 +2,7 @@ package main
 
 import (
 	"log"
+	"filevault/internal/audit"
 	"net"
 
 	pb "filevault/proto/auth"
@@ -14,13 +15,13 @@ func main() {
 	db := connectDB()
 	defer db.Close()
 
-	audit := newAuditClient(getEnv("AUDIT_SERVICE", "localhost:50054"))
+	auditClient := audit.NewClient()
 
 	grpcServer := grpc.NewServer()
 	pb.RegisterAuthServiceServer(grpcServer, &authServer{
 		db:        db,
 		jwtSecret: getEnv("JWT_SECRET", "change-me-in-production"),
-		audit:     audit,
+		audit: auditClient,
 	})
 	reflection.Register(grpcServer)
 

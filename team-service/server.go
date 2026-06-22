@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"database/sql"
+	"filevault/internal/audit"
 
 	pb "filevault/proto/team"
 
@@ -13,7 +14,7 @@ import (
 type teamServer struct {
 	pb.UnimplementedTeamServiceServer
 	db    *sql.DB
-	audit *AuditClient
+	audit *audit.Client
 }
 
 // validRole — проверяет что роль допустима
