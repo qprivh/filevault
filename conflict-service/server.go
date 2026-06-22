@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"database/sql"
+	"filevault/internal/audit"
 	"time"
 
 	pb "filevault/proto/conflict"
@@ -14,7 +15,7 @@ import (
 type conflictServer struct {
 	pb.UnimplementedConflictServiceServer
 	db    *sql.DB
-	audit *AuditClient
+	audit *audit.Client
 }
 
 func validResolution(r string) bool {

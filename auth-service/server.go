@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"database/sql"
+	"filevault/internal/audit"
 	"strings"
 	"time"
 
@@ -18,7 +19,7 @@ type authServer struct {
 	pb.UnimplementedAuthServiceServer
 	db        *sql.DB
 	jwtSecret string
-	audit     *AuditClient
+	audit     *audit.Client
 }
 
 // Register — регистрация нового пользователя

@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"database/sql"
+	"filevault/internal/audit"
 
 	pb "filevault/proto/permission"
 
@@ -13,7 +14,7 @@ import (
 type permissionServer struct {
 	pb.UnimplementedPermissionServiceServer
 	db    *sql.DB
-	audit *AuditClient
+	audit *audit.Client
 }
 
 // ===== HELPERS =====

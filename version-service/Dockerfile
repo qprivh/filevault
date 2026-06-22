@@ -6,6 +6,7 @@ COPY go.mod go.sum ./
 RUN go mod download
 
 COPY proto ./proto
+COPY internal ./internal
 COPY version-service ./version-service
 
 WORKDIR /app/version-service
