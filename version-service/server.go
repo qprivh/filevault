@@ -22,12 +22,11 @@ type versionServer struct {
 // Owner всегда имеет полный доступ.
 func (s *versionServer) checkFileAccess(ctx context.Context, fileID, userID string, needWrite bool) error {
 	var ownerID string
-	var teamID sql.NullString
 	var isDeleted bool
 	err := s.db.QueryRowContext(ctx,
-		`SELECT owner_id, team_id, is_deleted FROM files WHERE id = $1`,
+		`SELECT owner_id, is_deleted FROM files WHERE id = $1`,
 		fileID,
-	).Scan(&ownerID, &teamID, &isDeleted)
+	).Scan(&ownerID, &isDeleted)
 	if err == sql.ErrNoRows {
 		return status.Error(codes.NotFound, "file not found")
 	}
