@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"database/sql"
+	"filevault/internal/audit"
 	"fmt"
 
 	pb "filevault/proto/version"
@@ -14,7 +15,7 @@ import (
 type versionServer struct {
 	pb.UnimplementedVersionServiceServer
 	db    *sql.DB
-	audit *AuditClient
+	audit *audit.Client
 }
 
 // checkFileAccess — проверяет что user имеет доступ к файлу.
@@ -167,7 +168,7 @@ func (s *versionServer) RevertToVersion(ctx context.Context, req *pb.RevertReque
 		return nil, status.Error(codes.Internal, "failed to create revert version")
 	}
 
-	s.audit.Log(req.UserId, "revert", req.FileId,
+	s.audit.Log(ctx, s.db, req.UserId, "revert", req.FileId,
 		fmt.Sprintf(`{"reverted_to_version":%d,"new_version":%d}`, req.VersionNum, newVersion))
 
 	return &pb.RevertResponse{

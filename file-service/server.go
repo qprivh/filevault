@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"database/sql"
+	"filevault/internal/audit"
 	"encoding/hex"
 	"fmt"
 	"os"
@@ -21,7 +22,7 @@ type fileServer struct {
 	pb.UnimplementedFileServiceServer
 	db          *sql.DB
 	storageRoot string
-	audit       *AuditClient
+	audit       *audit.Client
 	conflict    *ConflictClient
 }
 

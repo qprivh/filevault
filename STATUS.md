@@ -481,4 +481,3 @@ Unavailable         → 503
 ## Technical debt
 
 - K8s schema init Job (currently relying on docker-entrypoint-initdb.d)
-- Consolidate duplicate `audit_client.go` across 5 services into a shared internal package

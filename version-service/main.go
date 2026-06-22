@@ -2,6 +2,7 @@ package main
 
 import (
 	"log"
+	"filevault/internal/audit"
 	"net"
 
 	pb "filevault/proto/version"
@@ -14,12 +15,12 @@ func main() {
 	db := connectDB()
 	defer db.Close()
 
-	audit := newAuditClient(getEnv("AUDIT_SERVICE", "localhost:50054"))
+	auditClient := audit.NewClient()
 
 	grpcServer := grpc.NewServer()
 	pb.RegisterVersionServiceServer(grpcServer, &versionServer{
 		db:    db,
-		audit: audit,
+		audit: auditClient,
 	})
 	reflection.Register(grpcServer)
 
