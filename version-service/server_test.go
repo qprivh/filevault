@@ -13,10 +13,10 @@ import (
 
 // Helper — мокирует успешную проверку доступа (user является owner-ом)
 func expectAccessGrantedAsOwner(mock sqlmock.Sqlmock, fileID, userID string) {
-	mock.ExpectQuery(`SELECT owner_id, team_id, is_deleted FROM files WHERE id`).
+	mock.ExpectQuery(`SELECT owner_id, is_deleted FROM files WHERE id`).
 		WithArgs(fileID).
-		WillReturnRows(sqlmock.NewRows([]string{"owner_id", "team_id", "is_deleted"}).
-			AddRow(userID, nil, false))
+		WillReturnRows(sqlmock.NewRows([]string{"owner_id", "is_deleted"}).
+			AddRow(userID, false))
 }
 
 func TestGetHistory_Success(t *testing.T) {
@@ -128,7 +128,7 @@ func TestGetHistory_FileNotFound(t *testing.T) {
 	db, mock, _ := sqlmock.New()
 	defer db.Close()
 
-	mock.ExpectQuery(`SELECT owner_id, team_id, is_deleted FROM files WHERE id`).
+	mock.ExpectQuery(`SELECT owner_id, is_deleted FROM files WHERE id`).
 		WithArgs("missing").
 		WillReturnError(sql.ErrNoRows)
 
@@ -147,10 +147,10 @@ func TestGetHistory_AccessDenied_NoPermission(t *testing.T) {
 	defer db.Close()
 
 	// Owner — другой юзер
-	mock.ExpectQuery(`SELECT owner_id, team_id, is_deleted FROM files WHERE id`).
+	mock.ExpectQuery(`SELECT owner_id, is_deleted FROM files WHERE id`).
 		WithArgs("file-1").
-		WillReturnRows(sqlmock.NewRows([]string{"owner_id", "team_id", "is_deleted"}).
-			AddRow("other-user", nil, false))
+		WillReturnRows(sqlmock.NewRows([]string{"owner_id", "is_deleted"}).
+			AddRow("other-user", false))
 
 	// Permissions нет
 	mock.ExpectQuery(`SELECT can_read, can_write FROM permissions`).
@@ -171,10 +171,10 @@ func TestGetHistory_AccessGranted_ViaPermission(t *testing.T) {
 	db, mock, _ := sqlmock.New()
 	defer db.Close()
 
-	mock.ExpectQuery(`SELECT owner_id, team_id, is_deleted FROM files WHERE id`).
+	mock.ExpectQuery(`SELECT owner_id, is_deleted FROM files WHERE id`).
 		WithArgs("file-1").
-		WillReturnRows(sqlmock.NewRows([]string{"owner_id", "team_id", "is_deleted"}).
-			AddRow("alice", nil, false))
+		WillReturnRows(sqlmock.NewRows([]string{"owner_id", "is_deleted"}).
+			AddRow("alice", false))
 
 	// No team linkage — fall through to permissions
 	mock.ExpectQuery(`FROM team_file_links tfl`).
@@ -312,10 +312,10 @@ func TestRevertToVersion_AccessDenied_ReadOnly(t *testing.T) {
 	db, mock, _ := sqlmock.New()
 	defer db.Close()
 
-	mock.ExpectQuery(`SELECT owner_id, team_id, is_deleted FROM files WHERE id`).
+	mock.ExpectQuery(`SELECT owner_id, is_deleted FROM files WHERE id`).
 		WithArgs("file-1").
-		WillReturnRows(sqlmock.NewRows([]string{"owner_id", "team_id", "is_deleted"}).
-			AddRow("alice", nil, false))
+		WillReturnRows(sqlmock.NewRows([]string{"owner_id", "is_deleted"}).
+			AddRow("alice", false))
 
 	// Bob имеет только read, не может revert
 	mock.ExpectQuery(`SELECT can_read, can_write FROM permissions`).
@@ -353,10 +353,10 @@ func TestGetHistory_TeamViewer_CanRead(t *testing.T) {
 	db, mock, _ := sqlmock.New()
 	defer db.Close()
 
-	mock.ExpectQuery(`SELECT owner_id, team_id, is_deleted FROM files WHERE id`).
+	mock.ExpectQuery(`SELECT owner_id, is_deleted FROM files WHERE id`).
 		WithArgs("file-1").
-		WillReturnRows(sqlmock.NewRows([]string{"owner_id", "team_id", "is_deleted"}).
-			AddRow("owner-id", "team-1", false))
+		WillReturnRows(sqlmock.NewRows([]string{"owner_id", "is_deleted"}).
+			AddRow("owner-id", false))
 
 	mock.ExpectQuery(`FROM team_file_links tfl`).WithArgs("file-1", "viewer-user").
 		WillReturnRows(sqlmock.NewRows([]string{"role"}).AddRow("viewer"))
@@ -382,10 +382,10 @@ func TestRevertToVersion_TeamViewer_Denied(t *testing.T) {
 	db, mock, _ := sqlmock.New()
 	defer db.Close()
 
-	mock.ExpectQuery(`SELECT owner_id, team_id, is_deleted FROM files WHERE id`).
+	mock.ExpectQuery(`SELECT owner_id, is_deleted FROM files WHERE id`).
 		WithArgs("file-1").
-		WillReturnRows(sqlmock.NewRows([]string{"owner_id", "team_id", "is_deleted"}).
-			AddRow("owner-id", "team-1", false))
+		WillReturnRows(sqlmock.NewRows([]string{"owner_id", "is_deleted"}).
+			AddRow("owner-id", false))
 
 	// User is a team viewer — can NOT write
 	mock.ExpectQuery(`FROM team_file_links tfl`).WithArgs("file-1", "viewer-user").

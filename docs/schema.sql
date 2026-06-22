@@ -45,7 +45,6 @@ CREATE TABLE team_members (
 CREATE TABLE files (
     id          UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     name        VARCHAR(255) NOT NULL,
-    team_id     UUID REFERENCES teams(id) ON DELETE SET NULL,
     owner_id    UUID NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
     is_deleted  BOOLEAN DEFAULT false,  -- soft delete
     created_at  TIMESTAMP DEFAULT NOW(),
@@ -181,5 +180,4 @@ CREATE INDEX idx_audit_user_id  ON audit_logs(user_id);
 CREATE INDEX idx_audit_created  ON audit_logs(created_at DESC);
 
 -- files: быстрый поиск файлов команды
-CREATE INDEX idx_files_team_id  ON files(team_id);
 CREATE INDEX idx_files_owner_id ON files(owner_id);

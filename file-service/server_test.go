@@ -89,10 +89,10 @@ func TestGetFile_Success(t *testing.T) {
 	os.WriteFile(filePath, []byte("file content here"), 0644)
 
 	// checkFileAccess: SELECT owner_id, team_id, is_deleted FROM files
-	mock.ExpectQuery(`SELECT owner_id, team_id, is_deleted FROM files`).
+	mock.ExpectQuery(`SELECT owner_id, is_deleted FROM files`).
 		WithArgs("file-uuid").
-		WillReturnRows(sqlmock.NewRows([]string{"owner_id", "team_id", "is_deleted"}).
-			AddRow("user-uuid", nil, false))
+		WillReturnRows(sqlmock.NewRows([]string{"owner_id", "is_deleted"}).
+			AddRow("user-uuid", false))
 
 	// Main GetFile query
 	mock.ExpectQuery("SELECT f.name, fv.file_path, fv.version_num").
@@ -567,7 +567,7 @@ func TestListFiles_Personal_ExcludesTeamFiles(t *testing.T) {
 	defer db.Close()
 
 	// Personal query (team_id IS NULL)
-	mock.ExpectQuery(`f\.team_id IS NULL`).
+	mock.ExpectQuery(`f\.owner_id = \$1 AND f\.is_deleted`).
 		WithArgs("user-1").
 		WillReturnRows(sqlmock.NewRows([]string{"id", "name", "version_num", "size_bytes", "owner_id"}).
 			AddRow("p1", "personal.txt", 1, 100, "user-1"))
@@ -639,10 +639,10 @@ func TestGetFile_TeamMember_CanRead(t *testing.T) {
 	os.WriteFile(filePath, []byte("team content"), 0644)
 
 	// checkFileAccess: file has team_id, user is not owner
-	mock.ExpectQuery(`SELECT owner_id, team_id, is_deleted FROM files`).
+	mock.ExpectQuery(`SELECT owner_id, is_deleted FROM files`).
 		WithArgs("file-uuid").
-		WillReturnRows(sqlmock.NewRows([]string{"owner_id", "team_id", "is_deleted"}).
-			AddRow("owner-id", "team-1", false))
+		WillReturnRows(sqlmock.NewRows([]string{"owner_id", "is_deleted"}).
+			AddRow("owner-id", false))
 
 		// Team file_link check — JOIN with team_members
 	mock.ExpectQuery(`FROM team_file_links tfl`).
@@ -667,10 +667,10 @@ func TestGetFile_NonMember_Denied(t *testing.T) {
 	db, mock, _ := sqlmock.New()
 	defer db.Close()
 
-	mock.ExpectQuery(`SELECT owner_id, team_id, is_deleted FROM files`).
+	mock.ExpectQuery(`SELECT owner_id, is_deleted FROM files`).
 		WithArgs("file-uuid").
-		WillReturnRows(sqlmock.NewRows([]string{"owner_id", "team_id", "is_deleted"}).
-			AddRow("owner-id", "team-1", false))
+		WillReturnRows(sqlmock.NewRows([]string{"owner_id", "is_deleted"}).
+			AddRow("owner-id", false))
 
 		// File is not linked to any team where this user is a member
 	mock.ExpectQuery(`FROM team_file_links tfl`).
@@ -696,10 +696,10 @@ func TestGetFile_PersonalFile_NonOwner_Denied(t *testing.T) {
 	defer db.Close()
 
 	// Personal file (no team), not owner
-	mock.ExpectQuery(`SELECT owner_id, team_id, is_deleted FROM files`).
+	mock.ExpectQuery(`SELECT owner_id, is_deleted FROM files`).
 		WithArgs("file-uuid").
-		WillReturnRows(sqlmock.NewRows([]string{"owner_id", "team_id", "is_deleted"}).
-			AddRow("alice", nil, false))
+		WillReturnRows(sqlmock.NewRows([]string{"owner_id", "is_deleted"}).
+			AddRow("alice", false))
 
 	// No permissions for this user
 	mock.ExpectQuery(`SELECT can_read, can_write FROM permissions`).
