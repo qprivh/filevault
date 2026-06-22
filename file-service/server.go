@@ -249,7 +249,6 @@ func (s *fileServer) UploadFile(ctx context.Context, req *pb.UploadRequest) (*pb
 		).Scan(&duplicateOf)
 	}
 
-	// Новый файл создаётся как personal (team_id остаётся NULL).
 	err = tx.QueryRowContext(ctx,
 		`INSERT INTO files (name, owner_id)
                  VALUES ($1, $2) RETURNING id`,
@@ -314,12 +313,11 @@ func advisoryLockKey(userID, filename string) int64 {
 // Возвращает nil если доступ есть, иначе gRPC error.
 func (s *fileServer) checkFileAccess(ctx context.Context, fileID, userID string, needWrite bool) error {
 	var ownerID string
-	var teamID sql.NullString
 	var isDeleted bool
 	err := s.db.QueryRowContext(ctx,
-		`SELECT owner_id, team_id, is_deleted FROM files WHERE id = $1`,
+		`SELECT owner_id, is_deleted FROM files WHERE id = $1`,
 		fileID,
-	).Scan(&ownerID, &teamID, &isDeleted)
+	).Scan(&ownerID, &isDeleted)
 	if err == sql.ErrNoRows || (err == nil && isDeleted) {
 		return status.Error(codes.NotFound, "file not found")
 	}
@@ -439,8 +437,9 @@ func (s *fileServer) DeleteFile(ctx context.Context, req *pb.DeleteFileRequest) 
 		   AND (
 		     owner_id = $3
 		     OR EXISTS (
-		       SELECT 1 FROM team_members tm
-		       WHERE tm.team_id = files.team_id AND tm.user_id = $3 AND tm.role = 'admin'
+		       SELECT 1 FROM team_file_links tfl
+		       JOIN team_members tm ON tm.team_id = tfl.team_id
+		       WHERE tfl.file_id = files.id AND tm.user_id = $3 AND tm.role = 'admin'
 		     )
 		   )`,
 		time.Now(), req.FileId, req.UserId,
@@ -465,7 +464,6 @@ func (s *fileServer) DeleteFile(ctx context.Context, req *pb.DeleteFileRequest) 
 
 // ListFiles — список файлов пользователя.
 // Если team_id указан: возвращает файлы команды (требует membership).
-// Иначе: личные файлы пользователя (owner=user, team_id IS NULL).
 func (s *fileServer) ListFiles(ctx context.Context, req *pb.ListFilesRequest) (*pb.ListFilesResponse, error) {
 	var rows *sql.Rows
 	var err error
@@ -501,7 +499,7 @@ func (s *fileServer) ListFiles(ctx context.Context, req *pb.ListFilesRequest) (*
 			`SELECT f.id, f.name, fv.version_num, fv.size_bytes, f.owner_id
 			 FROM files f
 			 JOIN file_versions fv ON fv.file_id = f.id
-			 WHERE f.owner_id = $1 AND f.team_id IS NULL AND f.is_deleted = false
+			 WHERE f.owner_id = $1 AND f.is_deleted = false
 			   AND fv.version_num = (SELECT MAX(version_num) FROM file_versions WHERE file_id = f.id)
 			 ORDER BY f.created_at DESC`,
 			req.UserId,
