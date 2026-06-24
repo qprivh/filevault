@@ -5,13 +5,12 @@ import (
 	"database/sql"
 	"filevault/internal/audit"
 	"filevault/internal/authz"
+	"fmt"
+	"log"
 	"os"
 	"path/filepath"
 
 	pb "filevault/proto/file"
-
-	"google.golang.org/grpc/codes"
-	"google.golang.org/grpc/status"
 )
 
 // FileStore defines the data access interface for file operations.
@@ -246,6 +245,7 @@ func (s *postgresStore) ListPersonalFiles(ctx context.Context, userID string) ([
 		f := &pb.FileInfo{}
 		var ver, size interface{}
 		if err := rows.Scan(&f.FileId, &f.Filename, &ver, &size, &f.OwnerId); err != nil {
+			log.Printf("warning: failed to scan file row: %v", err)
 			continue
 		}
 		if v, ok := ver.(int64); ok {
@@ -388,11 +388,11 @@ func (s *postgresStore) SaveFileContent(storageRoot, hash, filename string, cont
 	ext := filepath.Ext(filename)
 	dir := filepath.Join(storageRoot, hash[:2])
 	if err := os.MkdirAll(dir, 0755); err != nil {
-		return "", status.Error(codes.Internal, "failed to create storage dir")
+		return "", fmt.Errorf("create storage dir: %w", err)
 	}
 	filePath := filepath.Join(dir, hash+ext)
 	if err := os.WriteFile(filePath, content, 0644); err != nil {
-		return "", status.Error(codes.Internal, "failed to write file")
+		return "", fmt.Errorf("write file: %w", err)
 	}
 	return filePath, nil
 }
