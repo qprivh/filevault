@@ -1,10 +1,7 @@
 package main
 
-import "os"
+import "filevault/internal/db"
 
 func getEnv(key, fallback string) string {
-	if val := os.Getenv(key); val != "" {
-		return val
-	}
-	return fallback
+	return db.GetEnv(key, fallback)
 }

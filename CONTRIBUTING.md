@@ -67,7 +67,7 @@ Motivation / context.
 3. Update `STATUS.md` if test counts or service status changed
 4. Create a signed git tag: `git tag -a v<version> -m "v<version>"`
 5. Merge `release/<version>` into `main` and `develop`
-6. Build and push Docker images
+6. Build Docker images (`docker-compose build` or CI). Push to registry if configured.
 7. Deploy
 
 ## Running Tests

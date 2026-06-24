@@ -25,14 +25,18 @@ func NewClient() *Client {
 // LogTx inserts an event into the outbox through the given transaction.
 // Use this inside any mutating operation that already has a tx open, so the
 // audit row is atomic with the business write.
+// Errors are logged but not returned — the outbox is fire-and-forget by design;
+// a failure here means the event is lost, but must not fail the caller.
 func (c *Client) LogTx(ctx context.Context, tx *sql.Tx, userID, action, resourceID, details string) {
 	if c == nil || tx == nil {
 		return
 	}
-	insertOutbox(func(args ...interface{}) error {
+	if err := insertOutbox(func(args ...interface{}) error {
 		_, err := tx.ExecContext(ctx, outboxInsertSQL, args...)
 		return err
-	}, userID, action, resourceID, details, "(tx)")
+	}, userID, action, resourceID, details); err != nil {
+		log.Printf("audit outbox insert (tx) failed: %v", err)
+	}
 }
 
 // Log inserts an event into the outbox without a transaction.
@@ -41,16 +45,19 @@ func (c *Client) Log(ctx context.Context, db *sql.DB, userID, action, resourceID
 	if c == nil || db == nil {
 		return
 	}
-	insertOutbox(func(args ...interface{}) error {
+	if err := insertOutbox(func(args ...interface{}) error {
 		_, err := db.ExecContext(ctx, outboxInsertSQL, args...)
 		return err
-	}, userID, action, resourceID, details, "")
+	}, userID, action, resourceID, details); err != nil {
+		log.Printf("audit outbox insert failed: %v", err)
+	}
 }
 
 const outboxInsertSQL = `INSERT INTO audit_outbox (user_id, action, resource_id, details)
                          VALUES ($1, $2, $3, $4::jsonb)`
 
-func insertOutbox(exec func(...interface{}) error, userID, action, resourceID, details, tag string) {
+// insertOutbox executes an INSERT into audit_outbox and returns any error.
+func insertOutbox(exec func(...interface{}) error, userID, action, resourceID, details string) error {
 	var resID interface{}
 	if resourceID != "" {
 		resID = resourceID
@@ -59,10 +66,7 @@ func insertOutbox(exec func(...interface{}) error, userID, action, resourceID, d
 		details = "{}"
 	}
 	if err := exec(userID, action, resID, details); err != nil {
-		if tag != "" {
-			log.Printf("audit outbox insert %s failed: %v", tag, err)
-		} else {
-			log.Printf("audit outbox insert failed: %v", err)
-		}
+		return err
 	}
+	return nil
 }
