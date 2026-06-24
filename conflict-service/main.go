@@ -3,6 +3,7 @@ package main
 import (
 	"log"
 	"filevault/internal/audit"
+	"filevault/internal/tls"
 	"net"
 
 	pb "filevault/proto/conflict"
@@ -17,9 +18,13 @@ func main() {
 
 	auditClient := audit.NewClient()
 
-	grpcServer := grpc.NewServer()
+	tlsOpt, err := tls.ServerOption()
+	if err != nil {
+		log.Fatalf("tls setup: %v", err)
+	}
+	grpcServer := grpc.NewServer(tlsOpt)
 	pb.RegisterConflictServiceServer(grpcServer, &conflictServer{
-		db:    db,
+		store: newConflictStore(db),
 		audit: auditClient,
 	})
 	reflection.Register(grpcServer)

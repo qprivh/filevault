@@ -5,10 +5,10 @@ import (
 	"log"
 	"time"
 
+	"filevault/internal/tls"
 	pb "filevault/proto/conflict"
 
 	"google.golang.org/grpc"
-	"google.golang.org/grpc/credentials/insecure"
 )
 
 type ConflictClient struct {
@@ -19,9 +19,12 @@ func newConflictClient(addr string) *ConflictClient {
 	if addr == "" {
 		return nil
 	}
-	conn, err := grpc.NewClient(addr,
-		grpc.WithTransportCredentials(insecure.NewCredentials()),
-	)
+	dialOpt, err := tls.DialOption()
+	if err != nil {
+		log.Printf("conflict client tls dial option failed: %v", err)
+		return nil
+	}
+	conn, err := grpc.NewClient(addr, dialOpt)
 	if err != nil {
 		log.Printf("conflict client connection failed: %v", err)
 		return nil

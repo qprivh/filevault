@@ -3,6 +3,8 @@ package main
 import (
 	"log"
 	"filevault/internal/audit"
+	"filevault/internal/authz"
+	"filevault/internal/tls"
 	"net"
 
 	pb "filevault/proto/version"
@@ -17,10 +19,15 @@ func main() {
 
 	auditClient := audit.NewClient()
 
-	grpcServer := grpc.NewServer()
+	tlsOpt, err := tls.ServerOption()
+	if err != nil {
+		log.Fatalf("tls setup: %v", err)
+	}
+	grpcServer := grpc.NewServer(tlsOpt)
 	pb.RegisterVersionServiceServer(grpcServer, &versionServer{
-		db:    db,
+		store: newVersionStore(db),
 		audit: auditClient,
+		authz: authz.NewChecker(db),
 	})
 	reflection.Register(grpcServer)
 

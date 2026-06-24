@@ -20,7 +20,7 @@ async function openFileDetails(fileId, filename) {
 
   // Load overview metadata from history (it gives version, size, etc)
   try {
-    const res = await fetch('/api/files/' + fileId + '/history', {
+    const res = await apiFetch("/api/v1/files/" + fileId + '/history', {
       headers: { 'Authorization': 'Bearer ' + getToken() }
     });
     if (!res.ok) throw new Error('Failed to load file metadata');
@@ -102,9 +102,6 @@ function renderOverview(filename, versions) {
       <button class="btn-primary" style="width:auto; min-width:200px;" onclick="updateFileFromOverview(${latest.version_num})">
         ⬆ Update file
       </button>
-      <div style="font-family:var(--mono); font-size:11px; color:var(--muted); align-self:center;">
-        Uploads new version based on v${latest.version_num} (with conflict detection)
-      </div>
     </div>
   `;
 }
@@ -125,10 +122,7 @@ function renderHistory() {
         <div style="font-family:var(--mono); font-size:11px; color:var(--muted);">
           ${formatDate(v.created_at)} · ${formatSize(v.size || v.size_bytes || 0)}
         </div>
-        <div style="font-family:var(--mono); font-size:12px; color:var(--text); margin-top:4px;">
-          ${v.comment || '<span style="color:var(--muted);">no comment</span>'}
-        </div>
-      </div>
+          </div>
       <button class="btn-icon" data-tooltip="Revert to this version" onclick="revertFile(${v.version_num})">↩</button>
     </div>
   `).join('');
@@ -141,8 +135,8 @@ async function renderSharing() {
   try {
     // Параллельно: permissions + teams
     const [perms, teamsResp] = await Promise.all([
-      apiGet('/api/permissions/resource/' + currentFileDetailsId).catch(() => []),
-      apiGet('/api/files/' + currentFileDetailsId + '/teams').catch(() => ({ teams: [] })),
+      apiGet('/api/v1/permissions/resource/' + currentFileDetailsId).catch(() => []),
+      apiGet('/api/v1/files/' + currentFileDetailsId + '/teams').catch(() => ({ teams: [] })),
     ]);
 
     const teams = (teamsResp && teamsResp.teams) || [];
@@ -202,21 +196,22 @@ async function renderSharing() {
 }
 
 async function revokePermission(userId) {
-  if (!confirm('Revoke access for this user?')) return;
-  try {
-    const res = await fetch(`/api/permissions?user=${userId}&resource=${currentFileDetailsId}`, {
-      method: 'DELETE',
-      headers: { 'Authorization': 'Bearer ' + getToken() }
-    });
-    if (!res.ok) {
-      const err = await res.json().catch(() => ({}));
-      throw new Error(err.error || 'Revoke failed');
+  showConfirmModal('Revoke access', 'Revoke access for this user?', async () => {
+    try {
+      const res = await apiFetch(`/api/v1/permissions?user=${userId}&resource=${currentFileDetailsId}`, {
+        method: 'DELETE',
+        headers: { 'Authorization': 'Bearer ' + getToken() }
+      });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err.error || 'Revoke failed');
+      }
+      showToast('Access revoked', 'success');
+      renderSharing();
+    } catch (e) {
+      showToast(e.message, 'error');
     }
-    showToast('Access revoked', 'success');
-    renderSharing();
-  } catch (e) {
-    showToast(e.message, 'error');
-  }
+  });
 }
 
 // Update file — upload new version with based_on_version=currentVersion
@@ -231,54 +226,56 @@ async function updateFileFromOverview(basedOnVersion) {
     const file = e.target.files[0];
     if (!file) return;
 
-    // Warn if user picked a file with different name (most likely a mistake)
     if (file.name !== filename) {
-      if (!confirm(`You picked "${file.name}" but this file is "${filename}". Continue anyway? It will be uploaded as a new personal file, not an update.`)) {
-        return;
-      }
+      showConfirmModal('Filename mismatch',
+        `You picked "${file.name}" but this file is "${filename}". Continue anyway? It will be uploaded as a new personal file, not an update.`,
+        () => doUploadFile(file, filename, basedOnVersion));
+      return;
     }
-
-    const fd = new FormData();
-    fd.append('file', file);
-    fd.append('based_on_version', String(basedOnVersion));
-    fd.append('file_id', currentFileDetailsId);
-
-    try {
-      const res = await fetch('/api/files/upload', {
-        method: 'POST',
-        headers: { 'Authorization': 'Bearer ' + getToken() },
-        body: fd,
-      });
-      const data = await res.json().catch(() => ({}));
-
-      if (!res.ok) {
-        throw new Error(data.error || 'Upload failed');
-      }
-
-      if (data.status === 'conflict') {
-        showToast('Conflict — someone else updated this file', 'error');
-        closeFileDetailsModal();
-        if (data.conflict_id && typeof openConflictModal === 'function') {
-          openConflictModal(data.conflict_id);
-        } else {
-          showSection('conflicts');
-        }
-        return;
-      }
-
-      const statusLabels = {
-        created: 'Uploaded as new file',
-        new_version: `Uploaded as v${data.version}`,
-        duplicate: 'Identical content — no upload needed',
-        content_exists: 'Content was deduplicated',
-      };
-      showToast(statusLabels[data.status] || 'Uploaded', 'success');
-      // Reload overview to show new version
-      openFileDetails(currentFileDetailsId, filename);
-      reloadCurrentFilesView();
-    } catch (err) {
-      showToast(err.message, 'error');
-    }
+    doUploadFile(file, filename, basedOnVersion);
   };
   input.click();
+}
+
+async function doUploadFile(file, filename, basedOnVersion) {
+  const fd = new FormData();
+  fd.append('file', file);
+  fd.append('based_on_version', String(basedOnVersion));
+  fd.append('file_id', currentFileDetailsId);
+
+  try {
+    const res = await apiFetch('/api/v1/files/upload', {
+      method: 'POST',
+      headers: { 'Authorization': 'Bearer ' + getToken() },
+      body: fd,
+    });
+    const data = await res.json().catch(() => ({}));
+
+    if (!res.ok) {
+      throw new Error(data.error || 'Upload failed');
+    }
+
+    if (data.status === 'conflict') {
+      showToast('Conflict — someone else updated this file', 'error');
+      closeFileDetailsModal();
+      if (data.conflict_id && typeof openConflictModal === 'function') {
+        openConflictModal(data.conflict_id);
+      } else {
+        showSection('conflicts');
+      }
+      return;
+    }
+
+    const statusLabels = {
+      created: 'Uploaded as new file',
+      new_version: `Uploaded as v${data.version}`,
+      duplicate: 'Identical content — no upload needed',
+      content_exists: 'Content was deduplicated',
+    };
+    showToast(statusLabels[data.status] || 'Uploaded', 'success');
+    openFileDetails(currentFileDetailsId, filename);
+    reloadCurrentFilesView();
+  } catch (err) {
+    showToast(err.message, 'error');
+  }
 }

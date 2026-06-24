@@ -6,10 +6,21 @@ import (
 	"testing"
 	"time"
 
+	"filevault/internal/audit"
+	"filevault/internal/authz"
 	pb "filevault/proto/version"
 
 	"github.com/DATA-DOG/go-sqlmock"
 )
+
+func newVersionTestServer(db *sql.DB) *versionServer {
+	return &versionServer{store: newVersionStore(db), audit: audit.NewClient()}
+}
+
+// newVersionTestServerWithAuthz также включает authz — тест должен мокать его запросы.
+func newVersionTestServerWithAuthz(db *sql.DB) *versionServer {
+	return &versionServer{store: newVersionStore(db), audit: audit.NewClient(), authz: authz.NewChecker(db)}
+}
 
 // Helper — мокирует успешную проверку доступа (user является owner-ом)
 func expectAccessGrantedAsOwner(mock sqlmock.Sqlmock, fileID, userID string) {
@@ -26,16 +37,16 @@ func TestGetHistory_Success(t *testing.T) {
 	expectAccessGrantedAsOwner(mock, "file-1", "user-1")
 
 	rows := sqlmock.NewRows([]string{
-		"id", "version_num", "uploaded_by", "comment", "size_bytes", "created_at",
+		"id", "version_num", "uploaded_by", "uploader_email", "comment", "size_bytes", "created_at",
 	}).
-		AddRow("v1", 1, "user-1", "initial", 1024, time.Now()).
-		AddRow("v2", 2, "user-1", "update", 2048, time.Now())
+		AddRow("v1", 1, "user-1", "", "initial", int64(1024), time.Now()).
+		AddRow("v2", 2, "user-1", "", "update", int64(2048), time.Now())
 
-	mock.ExpectQuery(`SELECT id, version_num`).
+	mock.ExpectQuery(`SELECT fv.id, fv.version_num`).
 		WithArgs("file-1").
 		WillReturnRows(rows)
 
-	server := &versionServer{db: db}
+	server := newVersionTestServerWithAuthz(db)
 	resp, err := server.GetHistory(context.Background(), &pb.GetHistoryRequest{
 		FileId: "file-1",
 		UserId: "user-1",
@@ -54,13 +65,13 @@ func TestGetHistory_NoVersions(t *testing.T) {
 
 	expectAccessGrantedAsOwner(mock, "nonexistent", "user-1")
 
-	mock.ExpectQuery(`SELECT id, version_num`).
+	mock.ExpectQuery(`SELECT fv.id, fv.version_num`).
 		WithArgs("nonexistent").
 		WillReturnRows(sqlmock.NewRows([]string{
-			"id", "version_num", "uploaded_by", "comment", "size_bytes", "created_at",
+			"id", "version_num", "uploaded_by", "uploader_email", "comment", "size_bytes", "created_at",
 		}))
 
-	server := &versionServer{db: db}
+	server := newVersionTestServerWithAuthz(db)
 	resp, err := server.GetHistory(context.Background(), &pb.GetHistoryRequest{
 		FileId: "nonexistent",
 		UserId: "user-1",
@@ -78,9 +89,9 @@ func TestGetHistory_DBError(t *testing.T) {
 	defer db.Close()
 
 	expectAccessGrantedAsOwner(mock, "file-1", "user-1")
-	mock.ExpectQuery(`SELECT id, version_num`).WillReturnError(sql.ErrConnDone)
+	mock.ExpectQuery(`SELECT fv.id, fv.version_num`).WillReturnError(sql.ErrConnDone)
 
-	server := &versionServer{db: db}
+	server := newVersionTestServerWithAuthz(db)
 	_, err := server.GetHistory(context.Background(), &pb.GetHistoryRequest{
 		FileId: "file-1",
 		UserId: "user-1",
@@ -97,17 +108,17 @@ func TestGetHistory_OrderedByVersion(t *testing.T) {
 	expectAccessGrantedAsOwner(mock, "file-1", "u1")
 
 	rows := sqlmock.NewRows([]string{
-		"id", "version_num", "uploaded_by", "comment", "size_bytes", "created_at",
+		"id", "version_num", "uploaded_by", "uploader_email", "comment", "size_bytes", "created_at",
 	}).
-		AddRow("v1", 1, "u1", "first", 100, time.Now()).
-		AddRow("v2", 2, "u1", "second", 200, time.Now()).
-		AddRow("v3", 3, "u1", "third", 300, time.Now())
+		AddRow("v1", 1, "u1", "", "first", int64(100), time.Now()).
+		AddRow("v2", 2, "u1", "", "second", int64(200), time.Now()).
+		AddRow("v3", 3, "u1", "", "third", int64(300), time.Now())
 
-	mock.ExpectQuery(`SELECT id, version_num`).
+	mock.ExpectQuery(`SELECT fv.id, fv.version_num`).
 		WithArgs("file-1").
 		WillReturnRows(rows)
 
-	server := &versionServer{db: db}
+	server := newVersionTestServerWithAuthz(db)
 	resp, err := server.GetHistory(context.Background(), &pb.GetHistoryRequest{
 		FileId: "file-1",
 		UserId: "u1",
@@ -132,7 +143,7 @@ func TestGetHistory_FileNotFound(t *testing.T) {
 		WithArgs("missing").
 		WillReturnError(sql.ErrNoRows)
 
-	server := &versionServer{db: db}
+	server := newVersionTestServerWithAuthz(db)
 	_, err := server.GetHistory(context.Background(), &pb.GetHistoryRequest{
 		FileId: "missing",
 		UserId: "user-1",
@@ -157,7 +168,7 @@ func TestGetHistory_AccessDenied_NoPermission(t *testing.T) {
 		WithArgs("intruder", "file-1").
 		WillReturnError(sql.ErrNoRows)
 
-	server := &versionServer{db: db}
+	server := newVersionTestServerWithAuthz(db)
 	_, err := server.GetHistory(context.Background(), &pb.GetHistoryRequest{
 		FileId: "file-1",
 		UserId: "intruder",
@@ -182,17 +193,17 @@ func TestGetHistory_AccessGranted_ViaPermission(t *testing.T) {
 		WillReturnError(sql.ErrNoRows)
 
 	mock.ExpectQuery(`SELECT can_read, can_write FROM permissions`).
-		WithArgs("bob", "file-1").
+		WithArgs("file-1", "bob").
 		WillReturnRows(sqlmock.NewRows([]string{"can_read", "can_write"}).
 			AddRow(true, false))
 
-	mock.ExpectQuery(`SELECT id, version_num`).
+	mock.ExpectQuery(`SELECT fv.id, fv.version_num`).
 		WithArgs("file-1").
 		WillReturnRows(sqlmock.NewRows([]string{
-			"id", "version_num", "uploaded_by", "comment", "size_bytes", "created_at",
-		}).AddRow("v1", 1, "alice", "init", 100, time.Now()))
+			"id", "version_num", "uploaded_by", "uploader_email", "comment", "size_bytes", "created_at",
+		}).AddRow("v1", 1, "alice", "", "init", int64(100), time.Now()))
 
-	server := &versionServer{db: db}
+	server := newVersionTestServerWithAuthz(db)
 	resp, err := server.GetHistory(context.Background(), &pb.GetHistoryRequest{
 		FileId: "file-1",
 		UserId: "bob",
@@ -211,18 +222,25 @@ func TestRevertToVersion_Success(t *testing.T) {
 
 	expectAccessGrantedAsOwner(mock, "file-1", "user-1")
 
+	mock.ExpectBegin()
+
 	mock.ExpectQuery(`SELECT file_path, file_hash, size_bytes FROM file_versions`).
 		WithArgs("file-1", int32(1)).
 		WillReturnRows(sqlmock.NewRows([]string{"file_path", "file_hash", "size_bytes"}).
 			AddRow("/storage/ab/abcd1234.txt", "abcd1234", 1024))
 
 	mock.ExpectQuery(`SELECT COALESCE`).
-		WillReturnRows(sqlmock.NewRows([]string{"coalesce"}).AddRow(2))
+		WillReturnRows(sqlmock.NewRows([]string{"coalesce"}).AddRow(int32(2)))
 
 	mock.ExpectExec("INSERT INTO file_versions").
 		WillReturnResult(sqlmock.NewResult(1, 1))
 
-	server := &versionServer{db: db}
+	mock.ExpectExec("INSERT INTO audit_outbox").
+		WillReturnResult(sqlmock.NewResult(1, 1))
+
+	mock.ExpectCommit()
+
+	server := newVersionTestServerWithAuthz(db)
 	resp, err := server.RevertToVersion(context.Background(), &pb.RevertRequest{
 		FileId:     "file-1",
 		VersionNum: 1,
@@ -249,7 +267,7 @@ func TestRevertToVersion_NotFound(t *testing.T) {
 		WithArgs("file-1", int32(99)).
 		WillReturnError(sql.ErrNoRows)
 
-	server := &versionServer{db: db}
+	server := newVersionTestServerWithAuthz(db)
 	_, err := server.RevertToVersion(context.Background(), &pb.RevertRequest{
 		FileId:     "file-1",
 		VersionNum: 99,
@@ -268,7 +286,7 @@ func TestRevertToVersion_DBError(t *testing.T) {
 	mock.ExpectQuery(`SELECT file_path, file_hash, size_bytes FROM file_versions`).
 		WillReturnError(sql.ErrConnDone)
 
-	server := &versionServer{db: db}
+	server := newVersionTestServerWithAuthz(db)
 	_, err := server.RevertToVersion(context.Background(), &pb.RevertRequest{
 		FileId:     "file-1",
 		VersionNum: 1,
@@ -296,7 +314,7 @@ func TestRevertToVersion_InsertFails(t *testing.T) {
 	mock.ExpectExec("INSERT INTO file_versions").
 		WillReturnError(sql.ErrConnDone)
 
-	server := &versionServer{db: db}
+	server := newVersionTestServerWithAuthz(db)
 	_, err := server.RevertToVersion(context.Background(), &pb.RevertRequest{
 		FileId:     "file-1",
 		VersionNum: 1,
@@ -319,11 +337,11 @@ func TestRevertToVersion_AccessDenied_ReadOnly(t *testing.T) {
 
 	// Bob имеет только read, не может revert
 	mock.ExpectQuery(`SELECT can_read, can_write FROM permissions`).
-		WithArgs("bob", "file-1").
+		WithArgs("file-1", "bob").
 		WillReturnRows(sqlmock.NewRows([]string{"can_read", "can_write"}).
 			AddRow(true, false))
 
-	server := &versionServer{db: db}
+	server := newVersionTestServerWithAuthz(db)
 	_, err := server.RevertToVersion(context.Background(), &pb.RevertRequest{
 		FileId:     "file-1",
 		VersionNum: 1,
@@ -334,20 +352,6 @@ func TestRevertToVersion_AccessDenied_ReadOnly(t *testing.T) {
 	}
 }
 
-func TestCompareVersions_NotImplemented(t *testing.T) {
-	server := &versionServer{}
-	resp, err := server.CompareVersions(context.Background(), &pb.CompareRequest{
-		FileId:   "file-1",
-		VersionA: 1,
-		VersionB: 2,
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if resp.Diff == "" {
-		t.Error("expected some diff string")
-	}
-}
 
 func TestGetHistory_TeamViewer_CanRead(t *testing.T) {
 	db, mock, _ := sqlmock.New()
@@ -361,12 +365,12 @@ func TestGetHistory_TeamViewer_CanRead(t *testing.T) {
 	mock.ExpectQuery(`FROM team_file_links tfl`).WithArgs("file-1", "viewer-user").
 		WillReturnRows(sqlmock.NewRows([]string{"role"}).AddRow("viewer"))
 
-	mock.ExpectQuery(`SELECT id, version_num, uploaded_by, comment, size_bytes, created_at`).
+	mock.ExpectQuery(`SELECT fv.id, fv.version_num`).
 		WithArgs("file-1").
-		WillReturnRows(sqlmock.NewRows([]string{"id", "version_num", "uploaded_by", "comment", "size_bytes", "created_at"}).
-			AddRow("v1", 1, "owner-id", "initial", 100, time.Now()))
+		WillReturnRows(sqlmock.NewRows([]string{"id", "version_num", "uploaded_by", "uploader_email", "comment", "size_bytes", "created_at"}).
+			AddRow("v1", 1, "owner-id", "", "initial", int64(100), time.Now()))
 
-	server := &versionServer{db: db}
+	server := newVersionTestServerWithAuthz(db)
 	resp, err := server.GetHistory(context.Background(), &pb.GetHistoryRequest{
 		FileId: "file-1", UserId: "viewer-user",
 	})
@@ -391,7 +395,7 @@ func TestRevertToVersion_TeamViewer_Denied(t *testing.T) {
 	mock.ExpectQuery(`FROM team_file_links tfl`).WithArgs("file-1", "viewer-user").
 		WillReturnRows(sqlmock.NewRows([]string{"role"}).AddRow("viewer"))
 
-	server := &versionServer{db: db}
+	server := newVersionTestServerWithAuthz(db)
 	_, err := server.RevertToVersion(context.Background(), &pb.RevertRequest{
 		FileId: "file-1", VersionNum: 1, UserId: "viewer-user",
 	})

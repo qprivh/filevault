@@ -7,6 +7,7 @@ RUN go mod download
 
 COPY proto ./proto
 COPY audit-service ./audit-service
+COPY internal ./internal
 
 WORKDIR /app/audit-service
 RUN go build -o audit-service .

@@ -32,7 +32,7 @@ async function loadFiles() {
   const empty = document.getElementById('empty-state');
   grid.innerHTML = '<div style="color:var(--muted);font-family:var(--mono);font-size:13px;padding:20px">Loading...</div>';
   try {
-    const res = await fetch('/api/files/', {
+    const res = await apiFetch('/api/v1/files/', {
       headers: { 'Authorization': 'Bearer ' + getToken() }
     });
     if (res.status === 401) { logout(); return; }
@@ -50,7 +50,7 @@ grid.innerHTML = files.map(f => `
         <div class="file-icon">${getFileIcon(f.filename)}</div>
         <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px">
           <div class="file-name">${f.filename}</div>
-          <span class="file-version">v${f.version}</span>
+          <span class="file-version">v${f.version != null ? f.version : 0}</span>
         </div>
         <div class="file-meta">
           <span>${formatSize(f.size)}</span>
@@ -66,10 +66,28 @@ grid.innerHTML = files.map(f => `
   }
 }
 
+const MAX_UPLOAD_BYTES = 100 * 1024 * 1024; // 100 MB
+
 // ── UPLOAD ──
 function handleFileSelect(input) {
   selectedFiles = Array.from(input.files);
   input.value = '';
+
+  // Проверяем каждый файл на превышение лимита до загрузки
+  const oversized = selectedFiles.filter(f => f.size > MAX_UPLOAD_BYTES);
+  if (oversized.length > 0) {
+    const names = oversized.map(f => `${f.name} (${formatSize(f.size)})`).join(', ');
+    showToast(`File too large: ${names}. Max size is 100 MB.`, 'error');
+    selectedFiles = selectedFiles.filter(f => f.size <= MAX_UPLOAD_BYTES);
+  }
+
+  // Предупреждение для файлов >50MB
+  const largeFiles = selectedFiles.filter(f => f.size > 50 * 1024 * 1024);
+  if (largeFiles.length > 0) {
+    const names = largeFiles.map(f => f.name).join(', ');
+    showToast(`Large file(s): ${names} (over 50 MB). Upload may take a while.`, 'warning');
+  }
+
   renderSelectedFiles();
 }
 
@@ -85,15 +103,18 @@ function renderSelectedFiles() {
   list.style.display = 'block';
   actions.style.display = 'block';
   btn.textContent = `Upload ${selectedFiles.length} file${selectedFiles.length > 1 ? 's' : ''} →`;
-  list.innerHTML = selectedFiles.map((f, i) => `
-    <div style="background:var(--surface); border:1px solid var(--border); border-radius:10px; padding:14px 18px; margin-bottom:10px; display:flex; align-items:center; justify-content:space-between;">
-      <div>
-        <div style="font-weight:700; margin-bottom:4px;">📄 ${f.name}</div>
-        <div style="font-family:var(--mono); font-size:12px; color:var(--muted);">${formatSize(f.size)}</div>
+  list.innerHTML = selectedFiles.map((f, i) => {
+    const isLarge = f.size > 50 * 1024 * 1024;
+    return `
+      <div style="background:var(--surface); border:1px solid var(--border); border-radius:10px; padding:14px 18px; margin-bottom:10px; display:flex; align-items:center; justify-content:space-between;">
+        <div>
+          <div style="font-weight:700; margin-bottom:4px;">📄 ${f.name}</div>
+          <div style="font-family:var(--mono); font-size:12px; color:var(--muted);">${formatSize(f.size)}${isLarge ? ' ⚠️ large file' : ''}</div>
+        </div>
+        <button onclick="removeFile(${i})" style="background:transparent; border:1px solid var(--border); border-radius:6px; padding:6px 12px; color:var(--muted); cursor:pointer; font-family:var(--sans); font-size:12px;">Remove</button>
       </div>
-      <button onclick="removeFile(${i})" style="background:transparent; border:1px solid var(--border); border-radius:6px; padding:6px 12px; color:var(--muted); cursor:pointer; font-family:var(--sans); font-size:12px;">Remove</button>
-    </div>
-  `).join('');
+    `;
+  }).join('');
 }
 
 function removeFile(index) {
@@ -101,60 +122,120 @@ function removeFile(index) {
   renderSelectedFiles();
 }
 
+let uploadResumeQueue = []; // для дозагрузки
+
 async function uploadAllFiles() {
   if (selectedFiles.length === 0) return;
   const comment = document.getElementById('upload-comment').value;
   const btn = document.getElementById('upload-submit-btn');
-  btn.innerHTML = '<span class="spinner"></span> Uploading...';
   btn.disabled = true;
 
+  // Прогресс-бар
+  showUploadProgress(0, selectedFiles.length, '');
+
   const results = [];
-  for (const file of selectedFiles) {
+  uploadResumeQueue = [];
+
+  for (let i = 0; i < selectedFiles.length; i++) {
+    const file = selectedFiles[i];
     const form = new FormData();
     form.append('file', file);
     form.append('comment', comment);
-    try {
-      const res = await fetch('/api/files/upload', {
-        method: 'POST',
-        headers: { 'Authorization': 'Bearer ' + getToken() },
-        body: form
-      });
-      let data = {};
-      try { data = await res.json(); } catch(e) {}
 
-      if (res.ok) {
-        results.push({
-          name: file.name, size: file.size, status: data.status,
-          version: data.version, duplicateOf: data.duplicate_of,
-          message: data.message, ok: true
-        });
-      } else {
-        let reason = data.error || res.statusText || 'unknown error';
-        if (res.status === 413) reason = `file too large (${formatSize(file.size)})`;
-        if (res.status === 401) {
-          reason = 'session expired — please login again';
-          setTimeout(() => logout(), 1500);
-        }
-        results.push({
-          name: file.name, size: file.size, status: 'failed',
-          code: res.status, message: reason, ok: false
-        });
-      }
-    } catch(e) {
-      results.push({
-        name: file.name, size: file.size, status: 'failed',
-        message: 'network error: ' + e.message, ok: false
+    // Обновляем прогресс — какой файл сейчас
+    const fileIdx = i;
+    updateUploadProgress(fileIdx, selectedFiles.length, file.name);
+
+    try {
+      const xhr = new XMLHttpRequest();
+      const result = await new Promise((resolve) => {
+        xhr.upload.onprogress = (e) => {
+          if (e.lengthComputable) {
+            const pct = Math.round((e.loaded / e.total) * 100);
+            updateUploadProgress(fileIdx, selectedFiles.length, file.name, pct);
+          }
+        };
+        xhr.onload = () => {
+          let data = {};
+          try { data = JSON.parse(xhr.responseText); } catch(e) {}
+          const ok = xhr.status >= 200 && xhr.status < 300;
+          if (!ok) {
+            let reason = data.error || xhr.statusText || 'unknown error';
+            if (xhr.status === 413) reason = `file too large (${formatSize(file.size)}) — max 100 MB`;
+            if (xhr.status === 401) { reason = 'session expired — please login again'; setTimeout(() => logout(), 1500); }
+            resolve({ name: file.name, size: file.size, status: 'failed', code: xhr.status, message: reason, ok: false });
+          } else {
+            resolve({
+              name: file.name, size: file.size, status: data.status,
+              version: data.version, duplicateOf: data.duplicate_of,
+              message: data.message, ok: true
+            });
+          }
+        };
+        xhr.onerror = () => {
+          // Ошибка сети — добавляем в очередь дозагрузки
+          uploadResumeQueue.push(file);
+          resolve({ name: file.name, size: file.size, status: 'failed',
+            message: 'Network error — will retry', ok: false, retryable: true });
+        };
+        xhr.ontimeout = () => {
+          uploadResumeQueue.push(file);
+          resolve({ name: file.name, size: file.size, status: 'failed',
+            message: 'Upload timed out — will retry', ok: false, retryable: true });
+        };
+        xhr.open('POST', '/api/v1/files/upload');
+        xhr.setRequestHeader('Authorization', 'Bearer ' + getToken());
+        xhr.timeout = 300000; // 5 min timeout
+        xhr.send(form);
       });
+      results.push(result);
+    } catch(e) {
+      results.push({ name: file.name, size: file.size, status: 'failed',
+        message: 'Upload error: ' + e.message, ok: false });
     }
   }
 
+  document.getElementById('upload-progress-container').style.display = 'none';
   showUploadReport(results);
+
+  // Если есть файлы для дозагрузки — показываем кнопку
+  if (uploadResumeQueue.length > 0) {
+    setTimeout(() => {
+      showToast(`${uploadResumeQueue.length} file(s) failed. Check Upload Report to retry.`, 'warning');
+    }, 500);
+  }
 
   selectedFiles = [];
   document.getElementById('upload-comment').value = '';
   btn.disabled = false;
-  btn.textContent = 'Upload →';
+  btn.innerHTML = 'Upload →';
   renderSelectedFiles();
+}
+
+function retryFailedUploads() {
+  if (uploadResumeQueue.length === 0) return;
+  selectedFiles = [...uploadResumeQueue];
+  uploadResumeQueue = [];
+  document.getElementById('history-modal').classList.remove('open');
+  showSection('upload');
+  uploadAllFiles();
+}
+
+function showUploadProgress(current, total, fileName, pct) {
+  const container = document.getElementById('upload-progress-container');
+  const bar = document.getElementById('upload-progress-bar');
+  const label = document.getElementById('upload-progress-label');
+  container.style.display = 'block';
+  const overall = total > 0 ? Math.round((current / total) * 100) : 0;
+  const width = pct !== undefined ? Math.round((current + pct/100) / total * 100) : overall;
+  bar.style.width = Math.min(width, 100) + '%';
+  label.textContent = fileName
+    ? `Uploading ${fileName} (${current+1}/${total})${pct !== undefined ? ' — ' + pct + '%' : '...'}`
+    : `Preparing upload (${current}/${total})...`;
+}
+
+function updateUploadProgress(current, total, fileName, pct) {
+  showUploadProgress(current, total, fileName, pct);
 }
 
 function statusIcon(status) {
@@ -198,42 +279,52 @@ function showUploadReport(results) {
       ${results.length} file(s) processed${failedCount ? `, ${failedCount} failed` : ''}
     </div>
     ${list}
-    <button onclick="closeModal(); showSection('files');" class="btn-primary" style="margin-top:12px; width:auto; padding:12px 24px;">
-      Go to Files →
-    </button>
+    <div style="display:flex; gap:10px; margin-top:12px;">
+      ${uploadResumeQueue.length > 0 ? `<button onclick="retryFailedUploads()" class="btn-primary" style="width:auto; padding:12px 24px;">
+        Retry ${uploadResumeQueue.length} failed →</button>` : ''}
+      <button onclick="closeModal(); showSection('files');" class="btn-secondary" style="width:auto; padding:12px 24px;">
+        Go to Files
+      </button>
+    </div>
   `;
   document.getElementById('history-modal').classList.add('open');
 }
 
 // ── DELETE ──
-async function deleteFile(fileId) {
-  if (!confirm('Delete this file?')) return;
-  try {
-    const res = await fetch('/api/files/' + fileId, {
-      method: 'DELETE',
-      headers: { 'Authorization': 'Bearer ' + getToken() }
-    });
-    if (res.ok) {
-      showToast('File deleted', 'success');
-      // Reload the current view's file list
-      if (typeof currentTeamId !== 'undefined' && currentTeamId &&
-          document.getElementById('section-team-view').style.display !== 'none') {
-        loadTeamFiles(currentTeamId);
+function deleteFile(fileId) {
+  showConfirmModal('Delete file', 'Are you sure you want to delete this file? This action cannot be undone.', async () => {
+    try {
+      const res = await apiFetch("/api/v1/files/" + fileId, {
+        method: 'DELETE',
+        headers: { 'Authorization': 'Bearer ' + getToken() }
+      });
+      if (res.ok) {
+        showToast('File deleted', 'success');
+        // Закрываем FileDetails, если он открыт для этого файла
+        if (currentFileDetailsId === fileId) {
+          closeFileDetailsModal();
+        }
+        // Reload the current view's file list
+        if (typeof currentTeamId !== 'undefined' && currentTeamId &&
+            document.getElementById('section-team-view').style.display !== 'none') {
+          loadTeamFiles(currentTeamId);
+        } else {
+          loadFiles();
+        }
       } else {
-        loadFiles();
+        const data = await res.json().catch(() => ({}));
+        showToast(data.error || 'Delete failed', 'error');
       }
-    } else {
+    } catch (e) {
       showToast('Delete failed', 'error');
     }
-  } catch (e) {
-    showToast('Delete failed', 'error');
-  }
+  });
 }
 
 // ── DOWNLOAD ──
 async function downloadFile(fileId, filename) {
   try {
-    const res = await fetch('/api/files/' + fileId, {
+    const res = await apiFetch("/api/v1/files/" + fileId, {
       headers: { 'Authorization': 'Bearer ' + getToken() }
     });
     const data = await res.json();
@@ -253,7 +344,7 @@ async function showHistory(fileId, filename) {
   document.getElementById('history-list').innerHTML = '<div style="color:var(--muted);font-family:var(--mono);font-size:13px">Loading...</div>';
   document.getElementById('history-modal').classList.add('open');
   try {
-    const res = await fetch('/api/files/' + fileId + '/history', {
+    const res = await apiFetch("/api/v1/files/" + fileId + '/history', {
       headers: { 'Authorization': 'Bearer ' + getToken() }
     });
     const data = await res.json();
@@ -278,16 +369,17 @@ async function showHistory(fileId, filename) {
 }
 
 async function revertFile(versionNum) {
-  if (!confirm(`Revert to version ${versionNum}?`)) return;
-  try {
-    const res = await fetch('/api/files/' + currentFileId + '/revert', {
-      method: 'POST',
-      headers: { 'Authorization': 'Bearer ' + getToken(), 'Content-Type': 'application/json' },
-      body: JSON.stringify({ version_num: versionNum })
-    });
-    if (res.ok) { showToast(`Reverted to v${versionNum}`, 'success'); closeModal(); reloadCurrentFilesView(); }
-    else showToast('Revert failed', 'error');
-  } catch(e) { showToast('Revert failed', 'error'); }
+  showConfirmModal('Revert version', `Revert to version ${versionNum}?`, async () => {
+    try {
+      const res = await apiFetch("/api/v1/files/" + currentFileId + '/revert', {
+        method: 'POST',
+        headers: { 'Authorization': 'Bearer ' + getToken(), 'Content-Type': 'application/json' },
+        body: JSON.stringify({ version_num: versionNum })
+      });
+      if (res.ok) { showToast(`Reverted to v${versionNum}`, 'success'); closeModal(); reloadCurrentFilesView(); }
+      else showToast('Revert failed', 'error');
+    } catch(e) { showToast('Revert failed', 'error'); }
+  });
 }
 
 // ── SHARED WITH ME ──
@@ -296,7 +388,7 @@ async function loadShared() {
   const empty = document.getElementById('shared-empty');
   grid.innerHTML = '<div style="color:var(--muted);font-family:var(--mono);font-size:13px;padding:20px">Loading...</div>';
   try {
-    const data = await apiGet('/api/files/shared');
+    const data = await apiGet('/api/v1/files/shared');
     const files = data.files || [];
     document.getElementById('shared-count').textContent = files.length ? `(${files.length})` : '';
     if (files.length === 0) {
@@ -324,7 +416,7 @@ async function loadShared() {
           <div class="file-icon">${getFileIcon(f.filename)}</div>
           <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px">
             <div class="file-name">${f.filename}</div>
-            <span class="file-version">v${f.version}</span>
+            <span class="file-version">v${f.version != null ? f.version : 0}</span>
           </div>
           <div class="file-meta">
             <span>${formatSize(f.size)}</span>

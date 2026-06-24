@@ -15,7 +15,7 @@ async function openShareModal(fileId, filename) {
 
 async function renderShareModal() {
   try {
-    const perms = await apiGet('/api/permissions/resource/' + currentShareFileId) || [];
+    const perms = await apiGet('/api/v1/permissions/resource/' + currentShareFileId) || [];
 
     const permsList = perms.length === 0
       ? '<div style="color:var(--muted);font-size:13px;padding:12px 0;">No one else has access yet</div>'
@@ -85,7 +85,7 @@ async function searchUsersForShare(query) {
 
   shareSearchTimer = setTimeout(async () => {
     try {
-      const users = await apiGet('/api/users/search?q=' + encodeURIComponent(query)) || [];
+      const users = await apiGet('/api/v1/users/search?q=' + encodeURIComponent(query)) || [];
       if (users.length === 0) {
         results.innerHTML = '<div style="padding:10px 14px;color:var(--muted);font-size:13px;">No users found</div>';
       } else {
@@ -128,7 +128,7 @@ async function submitShare() {
   };
 
   try {
-    await apiPost('/api/permissions', body);
+    await apiPost('/api/v1/permissions', body);
     showToast('Shared!', 'success');
     renderShareModal();  // reload list
   } catch(e) {
@@ -137,14 +137,15 @@ async function submitShare() {
 }
 
 async function revokeShare(userId) {
-  if (!confirm('Revoke access for this user?')) return;
-  try {
-    await apiDelete('/api/permissions?user=' + userId + '&resource=' + currentShareFileId);
-    showToast('Access revoked', 'success');
-    renderShareModal();
-  } catch(e) {
-    showToast(e.message, 'error');
-  }
+  showConfirmModal('Revoke access', 'Revoke access for this user?', async () => {
+    try {
+      await apiDelete('/api/v1/permissions?user=' + userId + '&resource=' + currentShareFileId);
+      showToast('Access revoked', 'success');
+      renderShareModal();
+    } catch(e) {
+      showToast(e.message, 'error');
+    }
+  });
 }
 
 function closeShareModal() {

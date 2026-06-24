@@ -1,3 +1,4 @@
+// Conflict Service — optimistic concurrency conflict detection and resolution.
 syntax = "proto3";
 
 package conflict;
@@ -5,11 +6,17 @@ package conflict;
 option go_package = "filevault/proto/conflict";
 
 service ConflictService {
+    // DetectConflict checks if a concurrent edit conflict exists and records it.
     rpc DetectConflict(DetectConflictRequest)             returns (DetectConflictResponse);
+    // GetConflict retrieves a conflict by ID, including the conflicting content.
     rpc GetConflict(GetConflictRequest)                   returns (GetConflictResponse);
+    // ListUserConflicts lists conflicts for a user, optionally filtered by status.
     rpc ListUserConflicts(ListUserConflictsRequest)       returns (ListUserConflictsResponse);
+    // ListFileConflicts lists all conflicts for a file (owner only).
     rpc ListFileConflicts(ListFileConflictsRequest)       returns (ListFileConflictsResponse);
+    // ResolveConflict resolves a conflict with a chosen strategy.
     rpc ResolveConflict(ResolveConflictRequest)           returns (ResolveConflictResponse);
+    // AbandonConflict marks a conflict as abandoned without resolving.
     rpc AbandonConflict(AbandonConflictRequest)           returns (AbandonConflictResponse);
 }
 
@@ -17,29 +24,29 @@ message Conflict {
     string id                 = 1;
     string file_id            = 2;
     string user_id            = 3;
-    int32  based_on_version   = 4;
-    int32  current_version    = 5;
-    string conflicting_hash   = 6;
-    string status             = 7;   // detected | resolved | abandoned
-    string resolution         = 8;   // keep_mine | keep_theirs | merged
+    int32  based_on_version   = 4;  // version the user edited
+    int32  current_version    = 5;  // version in DB at detection time
+    string conflicting_hash   = 6;  // SHA-256 of the conflicting upload
+    string status             = 7;  // detected | resolved | abandoned
+    string resolution         = 8;  // keep_mine | keep_theirs | merged
     int32  resolved_version   = 9;
     string detected_at        = 10;
     string resolved_at        = 11;
 }
 
-// Вызывается file-service при попытке upload
+// DetectConflictRequest is called by file-service during upload.
 message DetectConflictRequest {
     string file_id          = 1;
     string user_id          = 2;
-    int32  based_on_version = 3;  // версия на которой основано редактирование
-    int32  current_version  = 4;  // что сейчас в БД
-    bytes  content          = 5;
+    int32  based_on_version = 3;  // version the user was editing
+    int32  current_version  = 4;  // actual latest version
+    bytes  content          = 5;  // the conflicting upload content
     string content_hash     = 6;
 }
 
 message DetectConflictResponse {
     string conflict_id = 1;
-    bool   created     = 2;  // true если конфликт записан
+    bool   created     = 2;  // true if a new conflict row was inserted
 }
 
 message GetConflictRequest {
@@ -48,13 +55,13 @@ message GetConflictRequest {
 }
 
 message GetConflictResponse {
-    Conflict conflict          = 1;
-    bytes    conflicting_content = 2;
+    Conflict conflict            = 1;
+    bytes    conflicting_content = 2;  // the content that caused the conflict
 }
 
 message ListUserConflictsRequest {
     string user_id = 1;
-    string status  = 2;  // optional filter
+    string status  = 2;  // optional: detected | resolved | abandoned
 }
 
 message ListUserConflictsResponse {
@@ -63,7 +70,7 @@ message ListUserConflictsResponse {
 
 message ListFileConflictsRequest {
     string file_id = 1;
-    string user_id = 2;
+    string user_id = 2;  // for access check (owner only)
 }
 
 message ListFileConflictsResponse {
@@ -71,16 +78,16 @@ message ListFileConflictsResponse {
 }
 
 message ResolveConflictRequest {
-    string conflict_id = 1;
-    string user_id     = 2;
-    string resolution  = 3;  // keep_mine | keep_theirs | merged
-    bytes  merged_content = 4;  // для resolution = "merged"
+    string conflict_id   = 1;
+    string user_id       = 2;
+    string resolution    = 3;  // keep_mine | keep_theirs | merged
+    bytes  merged_content = 4;  // required when resolution = "merged"
 }
 
 message ResolveConflictResponse {
-    bool   success         = 1;
+    bool   success          = 1;
     int32  resolved_version = 2;
-    string message         = 3;
+    string message          = 3;
 }
 
 message AbandonConflictRequest {

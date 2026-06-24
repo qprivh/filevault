@@ -168,10 +168,29 @@ test.describe('History Modal', () => {
 
   test('close modal with X button', async ({ page }) => {
     await login(page);
-    await page.locator('button:has-text("History")').first().click();
-    await expect(page.locator('#history-modal')).toHaveClass(/open/);
-    await page.click('.modal-close');
-    await expect(page.locator('#history-modal')).not.toHaveClass(/open/);
+    // Загружаем файл, чтобы гарантировать его наличие
+    await page.click('text=Upload');
+    await page.locator('input[type="file"]').setInputFiles({
+      name: `xclose_${Date.now()}.txt`,
+      mimeType: 'text/plain',
+      buffer: Buffer.from('test'),
+    });
+    await page.locator('#upload-submit-btn').click();
+    // Ждём появления Upload Report модалки и закрываем её
+    await expect(page.locator('#history-modal')).toHaveClass(/open/, { timeout: 8000 });
+    await page.evaluate(() => { const m = document.getElementById('history-modal'); if (m) m.classList.remove('open'); });
+    // Идём в My Files и кликаем на файл
+    await page.click('text=My Files');
+    await page.waitForTimeout(500);
+    const fileCard = page.locator('.file-card').first();
+    await expect(fileCard).toBeVisible({ timeout: 8000 });
+    await fileCard.click();
+    await expect(page.locator('#filedetails-modal')).toHaveClass(/open/);
+    // затем на вкладку History
+    await page.locator('#fd-tab-history').click();
+    // закрываем модалку через X
+    await page.locator('#filedetails-modal .modal-close').click();
+    await expect(page.locator('#filedetails-modal')).not.toHaveClass(/open/);
   });
 
    test('history modal shows version info', async ({ page }) => {
@@ -196,10 +215,13 @@ test.describe('History Modal', () => {
         await page.click('text=My Files');
         const fileCard = page.locator(`.file-card:has-text("${filename}")`).first();
         await expect(fileCard).toBeVisible({ timeout: 5000 });
-        await fileCard.locator('button:has-text("History")').click();
+        await fileCard.click();
+        await expect(page.locator('#filedetails-modal')).toHaveClass(/open/);
 
-        // Ждём контент в модалке
-        await expect(page.locator('#history-modal .modal-title')).toBeVisible();
+        // Внутри FileDetails кликаем на вкладку History
+        await page.locator('#fd-tab-history').click();
+
+        // Ждём контент в списке истории
         await page.waitForFunction(() => {
             const list = document.getElementById('history-list');
             return list && list.innerHTML.trim().length > 0;

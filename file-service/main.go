@@ -3,6 +3,8 @@ package main
 import (
 	"log"
 	"filevault/internal/audit"
+	"filevault/internal/authz"
+	"filevault/internal/tls"
 	"net"
 	"os"
 
@@ -22,14 +24,23 @@ func main() {
 	}
 
 	auditClient := audit.NewClient()
+	authzChecker := authz.NewChecker(db)
 	conflict := newConflictClient(getEnv("CONFLICT_SERVICE", "localhost:50057"))
-	
-	grpcServer := grpc.NewServer()
+
+	tlsOpt, err := tls.ServerOption()
+	if err != nil {
+		log.Fatalf("tls setup: %v", err)
+	}
+	grpcServer := grpc.NewServer(tlsOpt,
+		grpc.MaxRecvMsgSize(110*1024*1024),
+		grpc.MaxSendMsgSize(110*1024*1024),
+	)
 	pb.RegisterFileServiceServer(grpcServer, &fileServer{
-		db:          db,
+		store:       newStore(db, storageRoot, auditClient, authzChecker),
 		storageRoot: storageRoot,
-		audit: auditClient,
+		audit:       auditClient,
 		conflict:    conflict,
+		authz:       authzChecker,
 	})
 	reflection.Register(grpcServer)
 

@@ -31,9 +31,26 @@ type Gateway struct {
 func (gw *Gateway) setupRoutes() http.Handler {
 	mux := http.NewServeMux()
 
+	// V1 routes (primary)
+	mux.HandleFunc("/api/v1/auth/register", gw.handleRegister)
+	mux.HandleFunc("/api/v1/auth/login", gw.handleLogin)
+	mux.HandleFunc("/api/v1/files/upload", gw.authMiddleware(gw.handleUpload))
+	mux.HandleFunc("/api/v1/files/download/", gw.authMiddleware(gw.handleFileDownload))
+	mux.HandleFunc("/api/v1/files/", gw.authMiddleware(gw.handleFiles))
+	mux.HandleFunc("/api/v1/teams/", gw.authMiddleware(gw.handleTeams))
+	mux.HandleFunc("/api/v1/teams", gw.authMiddleware(gw.handleTeams))
+	mux.HandleFunc("/api/v1/permissions/", gw.authMiddleware(gw.handlePermissions))
+	mux.HandleFunc("/api/v1/permissions", gw.authMiddleware(gw.handlePermissions))
+	mux.HandleFunc("/api/v1/conflicts/", gw.authMiddleware(gw.handleConflicts))
+	mux.HandleFunc("/api/v1/conflicts", gw.authMiddleware(gw.handleConflicts))
+	mux.HandleFunc("/api/v1/users/search", gw.authMiddleware(gw.handleSearchUsers))
+
+	// Legacy /api/ routes (deprecated — same handlers)
+	// Registered for backward compatibility; existing clients and tests still work.
 	mux.HandleFunc("/api/auth/register", gw.handleRegister)
 	mux.HandleFunc("/api/auth/login", gw.handleLogin)
 	mux.HandleFunc("/api/files/upload", gw.authMiddleware(gw.handleUpload))
+	mux.HandleFunc("/api/files/download/", gw.authMiddleware(gw.handleFileDownload))
 	mux.HandleFunc("/api/files/", gw.authMiddleware(gw.handleFiles))
 	mux.HandleFunc("/api/teams/", gw.authMiddleware(gw.handleTeams))
 	mux.HandleFunc("/api/teams", gw.authMiddleware(gw.handleTeams))
@@ -113,9 +130,9 @@ func (gw *Gateway) handleUpload(w http.ResponseWriter, r *http.Request, userID s
 	}
 
 	// Лимит размера запроса 100MB
-	r.Body = http.MaxBytesReader(w, r.Body, 100<<20)
+	r.Body = http.MaxBytesReader(w, r.Body, 105<<20)
 
-	if err := r.ParseMultipartForm(100 << 20); err != nil {
+	if err := r.ParseMultipartForm(105 << 20); err != nil {
 		writeError(w, http.StatusRequestEntityTooLarge, "file too large or invalid multipart form")
 		return
 	}
@@ -166,9 +183,52 @@ func (gw *Gateway) handleUpload(w http.ResponseWriter, r *http.Request, userID s
 	})
 }
 
+// handleFileDownload — GET /api/v1/files/download/{id} streaming download
+func (gw *Gateway) handleFileDownload(w http.ResponseWriter, r *http.Request, userID string) {
+	if r.Method != http.MethodGet {
+		writeError(w, http.StatusMethodNotAllowed, "method not allowed")
+		return
+	}
+	path := stripAPIPrefix(r.URL.Path)
+	path = strings.TrimPrefix(path, "files/download/")
+	fileID := strings.Split(path, "/")[0]
+	if fileID == "" {
+		writeError(w, http.StatusBadRequest, "file id required")
+		return
+	}
+
+	stream, err := gw.fileClient.GetFileStream(context.Background(), &filepb.GetFileRequest{
+		FileId: fileID,
+		UserId: userID,
+	})
+	if err != nil {
+		handleGRPCError(w, err)
+		return
+	}
+
+	w.Header().Set("Content-Type", "application/octet-stream")
+	w.Header().Set("Content-Disposition", "attachment")
+
+	for {
+		chunk, err := stream.Recv()
+		if err == io.EOF {
+			break
+		}
+		if err != nil {
+			handleGRPCError(w, err)
+			return
+		}
+		w.Write(chunk.Chunk)
+		if chunk.IsLast {
+			break
+		}
+	}
+}
+
 // handleFiles — GET/DELETE /api/files/:id и GET /api/files/:id/history
 func (gw *Gateway) handleFiles(w http.ResponseWriter, r *http.Request, userID string) {
-	path := strings.TrimPrefix(r.URL.Path, "/api/files/")
+	path := stripAPIPrefix(r.URL.Path)
+	path = strings.TrimPrefix(path, "files/")
 	parts := strings.Split(path, "/")
 	fileID := parts[0]
 
@@ -342,8 +402,19 @@ func (gw *Gateway) handleRevert(w http.ResponseWriter, r *http.Request, fileID, 
 	writeJSON(w, http.StatusOK, resp)
 }
 
+// stripAPIPrefix removes /api/ or /api/v1/ prefix from the path.
+func stripAPIPrefix(path string) string {
+	for _, p := range []string{"/api/v1/", "/api/"} {
+		if strings.HasPrefix(path, p) {
+			return strings.TrimPrefix(path, p)
+		}
+	}
+	return path
+}
+
 func (gw *Gateway) handleTeams(w http.ResponseWriter, r *http.Request, userID string) {
-	path := strings.TrimPrefix(r.URL.Path, "/api/teams")
+	path := stripAPIPrefix(r.URL.Path)
+	path = strings.TrimPrefix(path, "teams")
 	path = strings.TrimPrefix(path, "/")
 	parts := strings.Split(path, "/")
 
@@ -454,7 +525,8 @@ func (gw *Gateway) handleTeams(w http.ResponseWriter, r *http.Request, userID st
 }
 
 func (gw *Gateway) handlePermissions(w http.ResponseWriter, r *http.Request, userID string) {
-	path := strings.TrimPrefix(r.URL.Path, "/api/permissions")
+	path := stripAPIPrefix(r.URL.Path)
+	path = strings.TrimPrefix(path, "permissions")
 	path = strings.TrimPrefix(path, "/")
 	parts := strings.Split(path, "/")
 
@@ -576,7 +648,8 @@ func (gw *Gateway) handlePermissions(w http.ResponseWriter, r *http.Request, use
 }
 
 func (gw *Gateway) handleConflicts(w http.ResponseWriter, r *http.Request, userID string) {
-	path := strings.TrimPrefix(r.URL.Path, "/api/conflicts")
+	path := stripAPIPrefix(r.URL.Path)
+	path = strings.TrimPrefix(path, "conflicts")
 	path = strings.TrimPrefix(path, "/")
 	parts := strings.Split(path, "/")
 

@@ -1,3 +1,4 @@
+// Permission Service — granular ACL for file access.
 syntax = "proto3";
 
 package permission;
@@ -5,14 +6,21 @@ package permission;
 option go_package = "filevault/proto/permission";
 
 service PermissionService {
+    // GrantPermission creates an ACL entry (requires can_share or owner).
     rpc GrantPermission(GrantPermissionRequest)               returns (GrantPermissionResponse);
+    // RevokePermission removes all permissions for a user on a resource (requires can_share or owner).
     rpc RevokePermission(RevokePermissionRequest)             returns (RevokePermissionResponse);
+    // CheckPermission verifies a specific action on a resource.
     rpc CheckPermission(CheckPermissionRequest)               returns (CheckPermissionResponse);
+    // UpdatePermission modifies an existing ACL entry (requires can_share or owner).
     rpc UpdatePermission(UpdatePermissionRequest)             returns (UpdatePermissionResponse);
+    // ListResourcePermissions lists who has access to a resource (requires can_share).
     rpc ListResourcePermissions(ListResourcePermissionsRequest) returns (ListResourcePermissionsResponse);
+    // ListUserPermissions lists all permissions granted to the user.
     rpc ListUserPermissions(ListUserPermissionsRequest)       returns (ListUserPermissionsResponse);
 }
 
+// Perms represents a set of boolean permission flags.
 message Perms {
     bool can_read   = 1;
     bool can_write  = 2;
@@ -24,19 +32,20 @@ message Permission {
     string id            = 1;
     string user_id       = 2;
     string resource_id   = 3;
-    string resource_type = 4;
+    string resource_type = 4;  // "file" | "folder"
     Perms  perms         = 5;
     string granted_by    = 6;
     string granted_at    = 7;
     string username      = 8;
     string email         = 9;
 }
+
 message GrantPermissionRequest {
-    string user_id       = 1;  // кому даём
+    string user_id       = 1;  // target user
     string resource_id   = 2;
     string resource_type = 3;  // "file" | "folder"
     Perms  perms         = 4;
-    string granted_by    = 5;  // кто даёт (должен иметь can_share или быть owner)
+    string granted_by    = 5;  // requester (must have can_share or be owner)
 }
 
 message GrantPermissionResponse {

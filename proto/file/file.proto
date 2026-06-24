@@ -1,3 +1,4 @@
+// File Service — upload, download, delete, list personal/shared/team files.
 syntax = "proto3";
 
 package file;
@@ -5,30 +6,41 @@ package file;
 option go_package = "filevault/proto/file";
 
 service FileService {
+    // UploadFile creates or updates a file. Returns 4-case status: created,
+    // new_version, duplicate, content_exists. Atomic transaction with dedup.
     rpc UploadFile(UploadRequest)       returns (UploadResponse);
+    // GetFile returns the latest version of a file (read access required).
     rpc GetFile(GetFileRequest)         returns (GetFileResponse);
+    // GetFileStream streams file content in 64KB chunks (read access required).
+    rpc GetFileStream(GetFileRequest)   returns (stream FileChunk);
+    // DeleteFile soft-deletes a file (owner or admin only).
     rpc DeleteFile(DeleteFileRequest)   returns (DeleteFileResponse);
+    // ListFiles returns personal or team-scoped files owned by or shared with user.
     rpc ListFiles(ListFilesRequest)     returns (ListFilesResponse);
+    // ListSharedFiles returns files shared with the user via permissions.
     rpc ListSharedFiles(ListSharedFilesRequest) returns (ListSharedFilesResponse);
+    // ListFileTeams returns teams a file is linked to (read access required).
     rpc ListFileTeams(ListFileTeamsRequest) returns (ListFileTeamsResponse);
 }
+
 message UploadRequest {
-    string filename  = 1;
-    bytes  content   = 2;
-    string user_id   = 3;
-    string team_id   = 4;
-    string comment   = 5;
-    int32 based_on_version = 6;
-    string file_id   = 7;  // если задан — обновляем именно этот файл, игнорируем name lookup
+    string filename          = 1;
+    bytes  content           = 2;
+    string user_id           = 3;
+    string team_id           = 4;  // optional — upload to team context
+    string comment           = 5;  // optional — version comment
+    int32  based_on_version  = 6;  // optimistic concurrency — set to last known version
+    string file_id           = 7;  // if set, update this specific file (skip name lookup)
 }
+
 message UploadResponse {
     string file_id      = 1;
     int32  version      = 2;
-    string file_hash    = 3;
-    string status       = 4;
+    string file_hash    = 3;  // SHA-256 of content
+    string status       = 4;  // created | new_version | duplicate | content_exists | conflict
     string message      = 5;
-    string duplicate_of = 6;
-    string conflict_id  = 7;    
+    string duplicate_of = 6;  // set when status=duplicate, references existing file_id
+    string conflict_id  = 7;  // set when status=conflict
 }
 
 message GetFileRequest {
@@ -43,6 +55,15 @@ message GetFileResponse {
     int32  version   = 4;
 }
 
+// FileChunk is a single chunk in the streaming GetFileStream response.
+message FileChunk {
+    bytes  chunk    = 1;   // up to 64KB
+    string file_id  = 2;
+    string filename = 3;
+    int32  version  = 4;
+    bool   is_last  = 5;   // true for the final chunk
+}
+
 message DeleteFileRequest {
     string file_id = 1;
     string user_id = 2;
@@ -54,14 +75,14 @@ message DeleteFileResponse {
 }
 
 message ListFilesRequest {
-    string team_id = 1;
+    string team_id = 1;  // if set, list team files; otherwise personal
     string user_id = 2;
 }
 
 message FileInfo {
     string file_id   = 1;
     string filename  = 2;
-    int32  version   = 3;
+    int32  version   = 3;  // latest version number
     int64  size      = 4;
     string owner_id  = 5;
 }
@@ -75,11 +96,11 @@ message ListSharedFilesRequest {
 }
 
 message SharedFileInfo {
-    string file_id   = 1;
-    string filename  = 2;
-    int32  version   = 3;
-    int64  size      = 4;
-    string owner_id  = 5;
+    string file_id    = 1;
+    string filename   = 2;
+    int32  version    = 3;
+    int64  size       = 4;
+    string owner_id   = 5;
     string owner_name = 6;
     bool   can_read   = 7;
     bool   can_write  = 8;
@@ -90,16 +111,17 @@ message SharedFileInfo {
 message ListSharedFilesResponse {
     repeated SharedFileInfo files = 1;
 }
+
 message ListFileTeamsRequest {
     string file_id = 1;
     string user_id = 2;
 }
 
 message FileTeam {
-    string team_id    = 1;
-    string team_name  = 2;
-    string added_at   = 3;
-    string added_by   = 4;
+    string team_id   = 1;
+    string team_name = 2;
+    string added_at  = 3;
+    string added_by  = 4;
 }
 
 message ListFileTeamsResponse {

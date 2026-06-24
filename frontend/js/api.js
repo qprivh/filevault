@@ -1,6 +1,6 @@
 // ============ API WRAPPER ============
 
-const API_BASE = '';  // same origin via nginx
+const API_BASE = '';
 
 function getToken() {
   return localStorage.getItem('fv_token') || '';
@@ -32,7 +32,7 @@ async function api(path, options = {}) {
     opts.headers['Content-Type'] = 'application/json';
   }
 
-  const res = await fetch(API_BASE + path, opts);
+  const res = await fetch(path, opts);
 
   if (res.status === 401) {
     logout();
@@ -75,3 +75,7 @@ const apiGet    = (path) => api(path);
 const apiPost   = (path, body) => api(path, { method: 'POST', body });
 const apiPut    = (path, body) => api(path, { method: 'PUT', body });
 const apiDelete = (path) => api(path, { method: 'DELETE' });
+
+function apiFetch(url, opts) {
+  return fetch(url, opts);
+}

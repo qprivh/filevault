@@ -11,6 +11,10 @@ import (
 	"github.com/DATA-DOG/go-sqlmock"
 )
 
+func newAuditTestServer(db *sql.DB) *auditServer {
+	return &auditServer{store: newAuditStore(db)}
+}
+
 func TestLogAction_Success(t *testing.T) {
 	db, mock, _ := sqlmock.New()
 	defer db.Close()
@@ -18,7 +22,7 @@ func TestLogAction_Success(t *testing.T) {
 	mock.ExpectQuery("INSERT INTO audit_logs").
 		WillReturnRows(sqlmock.NewRows([]string{"id"}).AddRow("log-uuid-1"))
 
-	server := &auditServer{db: db}
+	server := newAuditTestServer(db)
 	resp, err := server.LogAction(context.Background(), &pb.LogActionRequest{
 		UserId:     "user-1",
 		Action:     "upload",
@@ -44,7 +48,7 @@ func TestLogAction_DBError(t *testing.T) {
 	mock.ExpectQuery("INSERT INTO audit_logs").
 		WillReturnError(sql.ErrConnDone)
 
-	server := &auditServer{db: db}
+	server := newAuditTestServer(db)
 	_, err := server.LogAction(context.Background(), &pb.LogActionRequest{
 		UserId: "user-1",
 		Action: "login",
@@ -61,7 +65,7 @@ func TestLogAction_MinimalFields(t *testing.T) {
 	mock.ExpectQuery("INSERT INTO audit_logs").
 		WillReturnRows(sqlmock.NewRows([]string{"id"}).AddRow("log-min"))
 
-	server := &auditServer{db: db}
+	server := newAuditTestServer(db)
 	resp, err := server.LogAction(context.Background(), &pb.LogActionRequest{
 		UserId: "user-1",
 		Action: "login",
@@ -88,7 +92,7 @@ func TestGetUserLogs_Success(t *testing.T) {
 		WithArgs("user-1", 10).
 		WillReturnRows(rows)
 
-	server := &auditServer{db: db}
+	server := newAuditTestServer(db)
 	resp, err := server.GetUserLogs(context.Background(), &pb.GetUserLogsRequest{
 		UserId: "user-1",
 		Limit:  10,
@@ -111,7 +115,7 @@ func TestGetUserLogs_Empty(t *testing.T) {
 			"id", "user_id", "action", "resource_id", "details", "ip_address", "created_at",
 		}))
 
-	server := &auditServer{db: db}
+	server := newAuditTestServer(db)
 	resp, err := server.GetUserLogs(context.Background(), &pb.GetUserLogsRequest{
 		UserId: "nobody",
 		Limit:  10,
@@ -134,7 +138,7 @@ func TestGetUserLogs_DefaultLimit(t *testing.T) {
 			"id", "user_id", "action", "resource_id", "details", "ip_address", "created_at",
 		}))
 
-	server := &auditServer{db: db}
+	server := newAuditTestServer(db)
 	_, err := server.GetUserLogs(context.Background(), &pb.GetUserLogsRequest{
 		UserId: "user-1",
 		Limit:  0, // 0 → default
@@ -156,7 +160,7 @@ func TestGetResourceLogs_Success(t *testing.T) {
 		WithArgs("file-1", 10).
 		WillReturnRows(rows)
 
-	server := &auditServer{db: db}
+	server := newAuditTestServer(db)
 	resp, err := server.GetResourceLogs(context.Background(), &pb.GetResourceLogsRequest{
 		ResourceId: "file-1",
 		Limit:      10,
@@ -180,7 +184,7 @@ func TestQueryLogs_WithFilters(t *testing.T) {
 	mock.ExpectQuery("SELECT").
 		WillReturnRows(rows)
 
-	server := &auditServer{db: db}
+	server := newAuditTestServer(db)
 	resp, err := server.QueryLogs(context.Background(), &pb.QueryLogsRequest{
 		UserId: "user-1",
 		Action: "upload",

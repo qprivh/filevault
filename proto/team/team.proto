@@ -1,3 +1,4 @@
+// Team Service — team CRUD and member management with role-based access.
 syntax = "proto3";
 
 package team;
@@ -5,12 +6,19 @@ package team;
 option go_package = "filevault/proto/team";
 
 service TeamService {
+    // CreateTeam creates a new team; the creator is added as admin.
     rpc CreateTeam(CreateTeamRequest)             returns (CreateTeamResponse);
+    // GetTeam returns team details (member access required).
     rpc GetTeam(GetTeamRequest)                   returns (GetTeamResponse);
+    // AddMember adds a user to a team with the specified role (admin only).
     rpc AddMember(AddMemberRequest)               returns (AddMemberResponse);
+    // RemoveMember removes a user from a team (admin only).
     rpc RemoveMember(RemoveMemberRequest)         returns (RemoveMemberResponse);
+    // UpdateMemberRole changes a member's role (admin only).
     rpc UpdateMemberRole(UpdateMemberRoleRequest) returns (UpdateMemberRoleResponse);
+    // ListTeamMembers lists all members of a team (member access required).
     rpc ListTeamMembers(ListTeamMembersRequest)   returns (ListTeamMembersResponse);
+    // ListUserTeams lists all teams the user belongs to.
     rpc ListUserTeams(ListUserTeamsRequest)       returns (ListUserTeamsResponse);
 }
 
@@ -26,14 +34,14 @@ message TeamMember {
     string user_id   = 1;
     string username  = 2;
     string email     = 3;
-    string role      = 4;
+    string role      = 4;  // admin | editor | viewer
     string joined_at = 5;
 }
 
 message CreateTeamRequest {
     string name        = 1;
     string description = 2;
-    string user_id     = 3;  // создатель, становится admin
+    string user_id     = 3;  // creator, auto-assigned as admin
 }
 
 message CreateTeamResponse {
@@ -42,7 +50,7 @@ message CreateTeamResponse {
 
 message GetTeamRequest {
     string team_id = 1;
-    string user_id = 2;  // для проверки доступа
+    string user_id = 2;  // for access check
 }
 
 message GetTeamResponse {
@@ -51,9 +59,9 @@ message GetTeamResponse {
 
 message AddMemberRequest {
     string team_id   = 1;
-    string user_id   = 2;  // кто добавляет (должен быть admin)
-    string member_id = 3;  // кого добавляют
-    string role      = 4;  // admin / editor / viewer
+    string user_id   = 2;  // requester (must be admin)
+    string member_id = 3;  // user to add
+    string role      = 4;  // admin | editor | viewer
 }
 
 message AddMemberResponse {
@@ -63,8 +71,8 @@ message AddMemberResponse {
 
 message RemoveMemberRequest {
     string team_id   = 1;
-    string user_id   = 2;  // кто удаляет (admin)
-    string member_id = 3;  // кого удаляют
+    string user_id   = 2;  // requester (admin)
+    string member_id = 3;  // user to remove
 }
 
 message RemoveMemberResponse {
@@ -74,8 +82,8 @@ message RemoveMemberResponse {
 
 message UpdateMemberRoleRequest {
     string team_id   = 1;
-    string user_id   = 2;  // кто меняет (admin)
-    string member_id = 3;  // у кого меняют
+    string user_id   = 2;  // requester (admin)
+    string member_id = 3;  // target user
     string new_role  = 4;
 }
 
@@ -86,7 +94,7 @@ message UpdateMemberRoleResponse {
 
 message ListTeamMembersRequest {
     string team_id = 1;
-    string user_id = 2;  // для проверки доступа
+    string user_id = 2;  // for access check
 }
 
 message ListTeamMembersResponse {

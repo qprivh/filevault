@@ -6,10 +6,15 @@ import (
 	"testing"
 	"time"
 
+	"filevault/internal/audit"
 	pb "filevault/proto/permission"
 
 	"github.com/DATA-DOG/go-sqlmock"
 )
+
+func newPermTestServer(db *sql.DB) *permissionServer {
+	return &permissionServer{store: newPermStore(db), audit: audit.NewClient()}
+}
 
 // ===== GrantPermission =====
 
@@ -25,7 +30,7 @@ func TestGrantPermission_Success(t *testing.T) {
 		WithArgs("user-1", "file-1", "file", true, false, false, false, "owner-1").
 		WillReturnRows(sqlmock.NewRows([]string{"id"}).AddRow("perm-uuid"))
 
-	server := &permissionServer{db: db}
+	server := newPermTestServer(db)
 	resp, err := server.GrantPermission(context.Background(), &pb.GrantPermissionRequest{
 		UserId:       "user-1",
 		ResourceId:   "file-1",
@@ -52,7 +57,7 @@ func TestGrantPermission_NoAuthority(t *testing.T) {
 	mock.ExpectQuery("SELECT EXISTS").
 		WillReturnRows(sqlmock.NewRows([]string{"exists"}).AddRow(false))
 
-	server := &permissionServer{db: db}
+	server := newPermTestServer(db)
 	_, err := server.GrantPermission(context.Background(), &pb.GrantPermissionRequest{
 		UserId:       "user-1",
 		ResourceId:   "file-1",
@@ -69,7 +74,7 @@ func TestGrantPermission_InvalidResourceType(t *testing.T) {
 	db, _, _ := sqlmock.New()
 	defer db.Close()
 
-	server := &permissionServer{db: db}
+	server := newPermTestServer(db)
 	_, err := server.GrantPermission(context.Background(), &pb.GrantPermissionRequest{
 		UserId:       "user-1",
 		ResourceId:   "x",
@@ -96,7 +101,7 @@ func TestRevokePermission_Success(t *testing.T) {
 		WithArgs("user-1", "file-1").
 		WillReturnResult(sqlmock.NewResult(0, 1))
 
-	server := &permissionServer{db: db}
+	server := newPermTestServer(db)
 	resp, err := server.RevokePermission(context.Background(), &pb.RevokePermissionRequest{
 		UserId:     "user-1",
 		ResourceId: "file-1",
@@ -120,7 +125,7 @@ func TestRevokePermission_NotFound(t *testing.T) {
 	mock.ExpectExec("DELETE FROM permissions").
 		WillReturnResult(sqlmock.NewResult(0, 0))
 
-	server := &permissionServer{db: db}
+	server := newPermTestServer(db)
 	_, err := server.RevokePermission(context.Background(), &pb.RevokePermissionRequest{
 		UserId:     "user-1",
 		ResourceId: "nonexistent",
@@ -141,7 +146,7 @@ func TestCheckPermission_OwnerHasFullAccess(t *testing.T) {
 	mock.ExpectQuery("SELECT EXISTS").
 		WillReturnRows(sqlmock.NewRows([]string{"exists"}).AddRow(true))
 
-	server := &permissionServer{db: db}
+	server := newPermTestServer(db)
 	resp, err := server.CheckPermission(context.Background(), &pb.CheckPermissionRequest{
 		UserId:     "owner-1",
 		ResourceId: "file-1",
@@ -168,7 +173,7 @@ func TestCheckPermission_GrantedRead(t *testing.T) {
 		WillReturnRows(sqlmock.NewRows([]string{"can_read", "can_write", "can_delete", "can_share"}).
 			AddRow(true, false, false, false))
 
-	server := &permissionServer{db: db}
+	server := newPermTestServer(db)
 	resp, err := server.CheckPermission(context.Background(), &pb.CheckPermissionRequest{
 		UserId:     "user-1",
 		ResourceId: "file-1",
@@ -193,7 +198,7 @@ func TestCheckPermission_DeniedWrite(t *testing.T) {
 		WillReturnRows(sqlmock.NewRows([]string{"can_read", "can_write", "can_delete", "can_share"}).
 			AddRow(true, false, false, false))
 
-	server := &permissionServer{db: db}
+	server := newPermTestServer(db)
 	resp, err := server.CheckPermission(context.Background(), &pb.CheckPermissionRequest{
 		UserId:     "user-1",
 		ResourceId: "file-1",
@@ -217,7 +222,7 @@ func TestCheckPermission_NoPermissionsAtAll(t *testing.T) {
 	mock.ExpectQuery("SELECT can_read, can_write, can_delete, can_share FROM permissions").
 		WillReturnError(sql.ErrNoRows)
 
-	server := &permissionServer{db: db}
+	server := newPermTestServer(db)
 	resp, err := server.CheckPermission(context.Background(), &pb.CheckPermissionRequest{
 		UserId:     "outsider",
 		ResourceId: "file-1",
@@ -235,7 +240,7 @@ func TestCheckPermission_InvalidAction(t *testing.T) {
 	db, _, _ := sqlmock.New()
 	defer db.Close()
 
-	server := &permissionServer{db: db}
+	server := newPermTestServer(db)
 	_, err := server.CheckPermission(context.Background(), &pb.CheckPermissionRequest{
 		UserId:     "user-1",
 		ResourceId: "file-1",
@@ -259,7 +264,7 @@ func TestUpdatePermission_Success(t *testing.T) {
 		WithArgs(true, true, false, false, "user-1", "file-1").
 		WillReturnResult(sqlmock.NewResult(0, 1))
 
-	server := &permissionServer{db: db}
+	server := newPermTestServer(db)
 	resp, err := server.UpdatePermission(context.Background(), &pb.UpdatePermissionRequest{
 		UserId:     "user-1",
 		ResourceId: "file-1",
@@ -296,7 +301,7 @@ func TestListResourcePermissions_Success(t *testing.T) {
 		WithArgs("file-1").
 		WillReturnRows(rows)
 
-	server := &permissionServer{db: db}
+	server := newPermTestServer(db)
 	resp, err := server.ListResourcePermissions(context.Background(), &pb.ListResourcePermissionsRequest{
 		ResourceId:  "file-1",
 		RequesterId: "owner",
@@ -316,7 +321,7 @@ func TestListResourcePermissions_NoAccess(t *testing.T) {
 	mock.ExpectQuery("SELECT EXISTS").
 		WillReturnRows(sqlmock.NewRows([]string{"exists"}).AddRow(false))
 
-	server := &permissionServer{db: db}
+	server := newPermTestServer(db)
 	_, err := server.ListResourcePermissions(context.Background(), &pb.ListResourcePermissionsRequest{
 		ResourceId:  "file-1",
 		RequesterId: "stranger",
@@ -344,7 +349,7 @@ func TestListUserPermissions_Success(t *testing.T) {
 		WithArgs("user-1").
 		WillReturnRows(rows)
 
-	server := &permissionServer{db: db}
+	server := newPermTestServer(db)
 	resp, err := server.ListUserPermissions(context.Background(), &pb.ListUserPermissionsRequest{
 		UserId: "user-1",
 	})
@@ -368,7 +373,7 @@ func TestListUserPermissions_Empty(t *testing.T) {
 			"granted_by", "granted_at", "username", "email",
 		}))
 
-	server := &permissionServer{db: db}
+	server := newPermTestServer(db)
 	resp, err := server.ListUserPermissions(context.Background(), &pb.ListUserPermissionsRequest{
 		UserId: "loner",
 	})

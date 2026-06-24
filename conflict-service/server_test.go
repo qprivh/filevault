@@ -11,6 +11,10 @@ import (
 	"github.com/DATA-DOG/go-sqlmock"
 )
 
+func newConflictTestServer(db *sql.DB) *conflictServer {
+	return &conflictServer{store: newConflictStore(db), }
+}
+
 // ===== DetectConflict =====
 
 func TestDetectConflict_Created(t *testing.T) {
@@ -23,7 +27,7 @@ func TestDetectConflict_Created(t *testing.T) {
 			sqlmock.AnyArg(), "hash123").
 		WillReturnRows(sqlmock.NewRows([]string{"id"}).AddRow("conflict-uuid"))
 
-	server := &conflictServer{db: db}
+	server := newConflictTestServer(db)
 	resp, err := server.DetectConflict(context.Background(), &pb.DetectConflictRequest{
 		FileId:         "file-1",
 		UserId:         "user-1",
@@ -47,7 +51,7 @@ func TestDetectConflict_NoConflict_SameVersion(t *testing.T) {
 	db, _, _ := sqlmock.New()
 	defer db.Close()
 
-	server := &conflictServer{db: db}
+	server := newConflictTestServer(db)
 	resp, err := server.DetectConflict(context.Background(), &pb.DetectConflictRequest{
 		FileId:         "file-1",
 		UserId:         "user-1",
@@ -71,7 +75,7 @@ func TestDetectConflict_DBError(t *testing.T) {
 	mock.ExpectQuery("INSERT INTO conflicts").
 		WillReturnError(sql.ErrConnDone)
 
-	server := &conflictServer{db: db}
+	server := newConflictTestServer(db)
 	_, err := server.DetectConflict(context.Background(), &pb.DetectConflictRequest{
 		FileId:         "file-1",
 		UserId:         "user-1",
@@ -103,7 +107,7 @@ func TestGetConflict_Success(t *testing.T) {
 			nil, nil, time.Now(), nil,
 		))
 
-	server := &conflictServer{db: db}
+	server := newConflictTestServer(db)
 	resp, err := server.GetConflict(context.Background(), &pb.GetConflictRequest{
 		ConflictId: "conflict-1",
 		UserId:     "user-1",
@@ -127,7 +131,7 @@ func TestGetConflict_NotFound(t *testing.T) {
 		WithArgs("nonexistent", "user-1").
 		WillReturnError(sql.ErrNoRows)
 
-	server := &conflictServer{db: db}
+	server := newConflictTestServer(db)
 	_, err := server.GetConflict(context.Background(), &pb.GetConflictRequest{
 		ConflictId: "nonexistent",
 		UserId:     "user-1",
@@ -155,7 +159,7 @@ func TestListUserConflicts_Success(t *testing.T) {
 		WithArgs("user-1").
 		WillReturnRows(rows)
 
-	server := &conflictServer{db: db}
+	server := newConflictTestServer(db)
 	resp, err := server.ListUserConflicts(context.Background(), &pb.ListUserConflictsRequest{
 		UserId: "user-1",
 	})
@@ -179,7 +183,7 @@ func TestListUserConflicts_StatusFilter(t *testing.T) {
 			"detected_at", "resolved_at",
 		}).AddRow("c1", "f1", "u1", 1, 2, "h", "resolved", "keep_mine", 3, time.Now(), time.Now()))
 
-	server := &conflictServer{db: db}
+	server := newConflictTestServer(db)
 	resp, err := server.ListUserConflicts(context.Background(), &pb.ListUserConflictsRequest{
 		UserId: "user-1",
 		Status: "resolved",
@@ -211,7 +215,7 @@ func TestListFileConflicts_Success(t *testing.T) {
 			"detected_at", "resolved_at",
 		}).AddRow("c1", "file-1", "u1", 1, 2, "h", "detected", nil, nil, time.Now(), nil))
 
-	server := &conflictServer{db: db}
+	server := newConflictTestServer(db)
 	resp, err := server.ListFileConflicts(context.Background(), &pb.ListFileConflictsRequest{
 		FileId: "file-1",
 		UserId: "u1",
@@ -234,7 +238,7 @@ func TestListFileConflicts_AccessDenied_NotOwner(t *testing.T) {
 		WillReturnRows(sqlmock.NewRows([]string{"owner_id", "is_deleted"}).
 			AddRow("alice", false))
 
-	server := &conflictServer{db: db}
+	server := newConflictTestServer(db)
 	_, err := server.ListFileConflicts(context.Background(), &pb.ListFileConflictsRequest{
 		FileId: "file-1",
 		UserId: "bob",
@@ -252,7 +256,7 @@ func TestListFileConflicts_FileNotFound(t *testing.T) {
 		WithArgs("missing").
 		WillReturnError(sql.ErrNoRows)
 
-	server := &conflictServer{db: db}
+	server := newConflictTestServer(db)
 	_, err := server.ListFileConflicts(context.Background(), &pb.ListFileConflictsRequest{
 		FileId: "missing",
 		UserId: "u1",
@@ -269,11 +273,11 @@ func TestResolveConflict_KeepMine(t *testing.T) {
 	defer db.Close()
 
 	mock.ExpectExec("UPDATE conflicts").
-		WithArgs("resolved", "keep_mine", sqlmock.AnyArg(), sqlmock.AnyArg(),
+		WithArgs("resolved", "keep_mine", sqlmock.AnyArg(),
 			"conflict-1", "user-1").
 		WillReturnResult(sqlmock.NewResult(0, 1))
 
-	server := &conflictServer{db: db}
+	server := newConflictTestServer(db)
 	resp, err := server.ResolveConflict(context.Background(), &pb.ResolveConflictRequest{
 		ConflictId: "conflict-1",
 		UserId:     "user-1",
@@ -291,7 +295,7 @@ func TestResolveConflict_InvalidResolution(t *testing.T) {
 	db, _, _ := sqlmock.New()
 	defer db.Close()
 
-	server := &conflictServer{db: db}
+	server := newConflictTestServer(db)
 	_, err := server.ResolveConflict(context.Background(), &pb.ResolveConflictRequest{
 		ConflictId: "c-1",
 		UserId:     "u-1",
@@ -309,7 +313,7 @@ func TestResolveConflict_NotFound(t *testing.T) {
 	mock.ExpectExec("UPDATE conflicts").
 		WillReturnResult(sqlmock.NewResult(0, 0))
 
-	server := &conflictServer{db: db}
+	server := newConflictTestServer(db)
 	_, err := server.ResolveConflict(context.Background(), &pb.ResolveConflictRequest{
 		ConflictId: "nonexistent",
 		UserId:     "user-1",
@@ -324,7 +328,7 @@ func TestResolveConflict_MergedRequiresContent(t *testing.T) {
 	db, _, _ := sqlmock.New()
 	defer db.Close()
 
-	server := &conflictServer{db: db}
+	server := newConflictTestServer(db)
 	_, err := server.ResolveConflict(context.Background(), &pb.ResolveConflictRequest{
 		ConflictId:    "c-1",
 		UserId:        "u-1",
@@ -346,7 +350,7 @@ func TestAbandonConflict_Success(t *testing.T) {
 		WithArgs("abandoned", sqlmock.AnyArg(), "conflict-1", "user-1").
 		WillReturnResult(sqlmock.NewResult(0, 1))
 
-	server := &conflictServer{db: db}
+	server := newConflictTestServer(db)
 	resp, err := server.AbandonConflict(context.Background(), &pb.AbandonConflictRequest{
 		ConflictId: "conflict-1",
 		UserId:     "user-1",
@@ -366,7 +370,7 @@ func TestAbandonConflict_NotFound(t *testing.T) {
 	mock.ExpectExec("UPDATE conflicts").
 		WillReturnResult(sqlmock.NewResult(0, 0))
 
-	server := &conflictServer{db: db}
+	server := newConflictTestServer(db)
 	_, err := server.AbandonConflict(context.Background(), &pb.AbandonConflictRequest{
 		ConflictId: "nonexistent",
 		UserId:     "user-1",

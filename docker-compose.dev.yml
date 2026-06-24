@@ -17,6 +17,5 @@ services:
     ports: ["50056:50056"]
   conflict-service:
     ports: ["50057:50057"]
-  nginx:
-    volumes:
-      - ./frontend:/usr/share/nginx/html:ro
+  # nginx mount disabled on Windows Docker Desktop.
+  # After frontend changes run: docker-compose up -d --build nginx

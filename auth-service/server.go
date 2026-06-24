@@ -17,19 +17,14 @@ import (
 
 type authServer struct {
 	pb.UnimplementedAuthServiceServer
-	db        *sql.DB
+	store     AuthStore
+	db        *sql.DB // kept for test compatibility
 	jwtSecret string
 	audit     *audit.Client
 }
 
-// Register — регистрация нового пользователя
 func (s *authServer) Register(ctx context.Context, req *pb.RegisterRequest) (*pb.RegisterResponse, error) {
-
-	// Проверяем что email не занят
-	var exists bool
-	err := s.db.QueryRowContext(ctx,
-		"SELECT EXISTS(SELECT 1 FROM users WHERE email=$1)", req.Email,
-	).Scan(&exists)
+	exists, err := s.store.EmailExists(ctx, req.Email)
 	if err != nil {
 		return nil, status.Error(codes.Internal, "db error")
 	}
@@ -37,40 +32,23 @@ func (s *authServer) Register(ctx context.Context, req *pb.RegisterRequest) (*pb
 		return nil, status.Error(codes.AlreadyExists, "email already registered")
 	}
 
-	// Хэшируем пароль через bcrypt
 	hash, err := bcrypt.GenerateFromPassword([]byte(req.Password), bcrypt.DefaultCost)
 	if err != nil {
 		return nil, status.Error(codes.Internal, "failed to hash password")
 	}
 
-	// Сохраняем пользователя
-	var userID string
-	err = s.db.QueryRowContext(ctx,
-		`INSERT INTO users (username, email, password_hash)
-		VALUES ($1, $2, $3) RETURNING id`,
-		req.Username, req.Email, string(hash),
-	).Scan(&userID)
+	userID, err := s.store.InsertUser(ctx, req.Username, req.Email, string(hash))
 	if err != nil {
 		return nil, status.Errorf(codes.Internal, "failed to create user: %v", err)
 	}
 
-	s.audit.Log(ctx, s.db, userID, "register", userID, `{"email":"`+req.Email+`"}`)
+	s.audit.Log(ctx, s.store.DB(), userID, "register", userID, `{"email":"`+req.Email+`"}`)
 
-	return &pb.RegisterResponse{
-		UserId:  userID,
-		Message: "user registered successfully",
-	}, nil
+	return &pb.RegisterResponse{UserId: userID, Message: "user registered successfully"}, nil
 }
 
-// Login — вход и выдача JWT токена
 func (s *authServer) Login(ctx context.Context, req *pb.LoginRequest) (*pb.LoginResponse, error) {
-
-	// Ищем пользователя по email
-	var userID, passwordHash string
-	err := s.db.QueryRowContext(ctx,
-		"SELECT id, password_hash FROM users WHERE email=$1 AND is_active=true",
-		req.Email,
-	).Scan(&userID, &passwordHash)
+	userID, passwordHash, err := s.store.GetUserByEmail(ctx, req.Email)
 	if err == sql.ErrNoRows {
 		return nil, status.Error(codes.NotFound, "invalid email or password")
 	}
@@ -78,35 +56,28 @@ func (s *authServer) Login(ctx context.Context, req *pb.LoginRequest) (*pb.Login
 		return nil, status.Error(codes.Internal, "db error")
 	}
 
-	// Проверяем пароль
 	if err := bcrypt.CompareHashAndPassword([]byte(passwordHash), []byte(req.Password)); err != nil {
 		return nil, status.Error(codes.Unauthenticated, "invalid email or password")
 	}
 
-	// Генерируем access token (15 минут)
 	accessToken, err := s.generateToken(userID, req.Email, 15*time.Minute)
 	if err != nil {
 		return nil, status.Error(codes.Internal, "failed to generate token")
 	}
 
-	// Генерируем refresh token (7 дней)
 	refreshToken, err := s.generateToken(userID, req.Email, 7*24*time.Hour)
 	if err != nil {
 		return nil, status.Error(codes.Internal, "failed to generate refresh token")
 	}
 
-	s.audit.Log(ctx, s.db, userID, "login", userID, `{"email":"`+req.Email+`"}`)
+	s.audit.Log(ctx, s.store.DB(), userID, "login", userID, `{"email":"`+req.Email+`"}`)
 
 	return &pb.LoginResponse{
-		AccessToken:  accessToken,
-		RefreshToken: refreshToken,
-		UserId:       userID,
+		AccessToken: accessToken, RefreshToken: refreshToken, UserId: userID,
 	}, nil
 }
 
-// ValidateToken — проверка JWT токена
 func (s *authServer) ValidateToken(ctx context.Context, req *pb.ValidateRequest) (*pb.ValidateResponse, error) {
-
 	token, err := jwt.Parse(req.Token, func(t *jwt.Token) (interface{}, error) {
 		return []byte(s.jwtSecret), nil
 	})
@@ -120,21 +91,8 @@ func (s *authServer) ValidateToken(ctx context.Context, req *pb.ValidateRequest)
 	}
 
 	return &pb.ValidateResponse{
-		Valid:  true,
-		UserId: claims["user_id"].(string),
-		Email:  claims["email"].(string),
+		Valid: true, UserId: claims["user_id"].(string), Email: claims["email"].(string),
 	}, nil
-}
-
-// generateToken — вспомогательная функция создания JWT
-func (s *authServer) generateToken(userID, email string, duration time.Duration) (string, error) {
-	claims := jwt.MapClaims{
-		"user_id": userID,
-		"email":   email,
-		"exp":     time.Now().Add(duration).Unix(),
-	}
-	token := jwt.NewWithClaims(jwt.SigningMethodHS256, claims)
-	return token.SignedString([]byte(s.jwtSecret))
 }
 
 func (s *authServer) SearchUsers(ctx context.Context, req *pb.SearchUsersRequest) (*pb.SearchUsersResponse, error) {
@@ -150,26 +108,20 @@ func (s *authServer) SearchUsers(ctx context.Context, req *pb.SearchUsersRequest
 
 	pattern := "%" + q + "%"
 
-	rows, err := s.db.QueryContext(ctx,
-		`SELECT id, username, email FROM users
-		 WHERE username ILIKE $1 OR email ILIKE $1
-		 ORDER BY username
-		 LIMIT $2`,
-		pattern, limit,
-	)
+	users, err := s.store.SearchUsers(ctx, pattern, limit)
 	if err != nil {
 		return nil, status.Error(codes.Internal, "db error")
 	}
-	defer rows.Close()
-
-	var users []*pb.UserInfo
-	for rows.Next() {
-		u := &pb.UserInfo{}
-		if err := rows.Scan(&u.Id, &u.Username, &u.Email); err != nil {
-			continue
-		}
-		users = append(users, u)
-	}
 
 	return &pb.SearchUsersResponse{Users: users}, nil
+}
+
+func (s *authServer) generateToken(userID, email string, duration time.Duration) (string, error) {
+	claims := jwt.MapClaims{
+		"user_id": userID,
+		"email":   email,
+		"exp":     time.Now().Add(duration).Unix(),
+	}
+	token := jwt.NewWithClaims(jwt.SigningMethodHS256, claims)
+	return token.SignedString([]byte(s.jwtSecret))
 }

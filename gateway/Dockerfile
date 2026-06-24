@@ -7,6 +7,7 @@ RUN go mod download
 
 COPY proto ./proto
 COPY gateway ./gateway
+COPY internal ./internal
 
 WORKDIR /app/gateway
 RUN go build -o gateway .

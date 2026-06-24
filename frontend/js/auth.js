@@ -14,7 +14,7 @@ async function login() {
   const err = document.getElementById('login-error');
   err.style.display = 'none';
   try {
-    const res = await fetch('/api/auth/login', {
+    const res = await apiFetch('/api/v1/auth/login', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ email, password })
@@ -35,7 +35,7 @@ async function register() {
   const err = document.getElementById('reg-error');
   err.style.display = 'none';
   try {
-    const res = await fetch('/api/auth/register', {
+    const res = await apiFetch('/api/v1/auth/register', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ username, email, password })

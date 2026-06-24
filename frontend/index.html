@@ -113,10 +113,19 @@
     <div id="selected-files-list" style="display:none;"></div>
     
     <div id="upload-actions" style="display:none; margin-top:20px; max-width:600px;">
+        <div style="font-family:var(--mono); font-size:12px; color:var(--muted); margin-bottom:10px;">
+          Max file size: <strong>100 MB</strong>
+        </div>
         <input class="comment-input" id="upload-comment" placeholder="Add a comment for all files (optional)..." />
         <button class="btn-primary" style="margin-top:14px; width:auto; min-width:200px; padding:14px 32px;" id="upload-submit-btn" onclick="uploadAllFiles()">
         Upload →
         </button>
+        <div id="upload-progress-container" style="display:none; margin-top:16px;">
+          <div style="font-family:var(--mono); font-size:12px; color:var(--muted); margin-bottom:6px;" id="upload-progress-label">Uploading...</div>
+          <div style="background:var(--surface2); border-radius:8px; height:8px; overflow:hidden;">
+            <div id="upload-progress-bar" style="background:var(--accent); height:100%; width:0%; border-radius:8px; transition: width 0.3s;"></div>
+          </div>
+        </div>
     </div>
     </div>
 
@@ -289,6 +298,18 @@
     <button class="modal-close" onclick="closeShareModal()">✕</button>
     <div class="modal-title">Share File</div>
     <div id="share-modal-body"></div>
+  </div>
+</div>
+
+<!-- Confirm Modal -->
+<div class="modal-overlay" id="confirm-modal">
+  <div class="modal" style="width:400px;">
+    <div class="modal-title" id="confirm-title">Confirm</div>
+    <div id="confirm-body" style="margin:16px 0; color:var(--muted); font-size:14px;"></div>
+    <div style="display:flex; gap:10px; justify-content:flex-end;">
+      <button class="btn-secondary" id="confirm-cancel" style="padding:10px 20px;">Cancel</button>
+      <button class="btn-primary danger" id="confirm-ok" style="padding:10px 20px;">Delete</button>
+    </div>
   </div>
 </div>
 

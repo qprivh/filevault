@@ -10,7 +10,7 @@ async function loadConflicts() {
   grid.innerHTML = '<div style="color:var(--muted);font-family:var(--mono);font-size:13px;padding:20px">Loading...</div>';
 
   try {
-    const conflicts = await apiGet('/api/conflicts') || [];
+    const conflicts = await apiGet('/api/v1/conflicts') || [];
     document.getElementById('conflicts-count').textContent = conflicts.length ? `(${conflicts.length})` : '';
 
     if (!conflicts.length) {
@@ -59,14 +59,14 @@ async function openConflictModal(conflictId) {
   document.getElementById('conflict-modal').classList.add('open');
 
   try {
-    const data = await apiGet('/api/conflicts/' + conflictId);
+    const data = await apiGet('/api/v1/conflicts/' + conflictId);
     currentConflictData = data;
     const c = data.conflict;
     const myContent = data.content || '';
 
     // Try to fetch current server-side content
     try {
-      const fileRes = await fetch('/api/files/' + c.file_id, {
+      const fileRes = await apiFetch("/api/v1/files/" + c.file_id, {
         headers: { 'Authorization': 'Bearer ' + getToken() }
       });
       if (fileRes.ok) currentVersionContent = await fileRes.text();
@@ -147,15 +147,16 @@ function renderConflictUI(c, myContent, theirContent) {
 }
 
 async function resolveConflict(resolution) {
-  if (!confirm(`Resolve as "${resolution}"?`)) return;
-  try {
-    await apiPost('/api/conflicts/' + currentConflictId + '/resolve', { resolution });
-    showToast(`Resolved: ${resolution}`, 'success');
-    closeConflictModal();
-    loadConflicts();
-  } catch (e) {
-    showToast(e.message, 'error');
-  }
+  showConfirmModal('Resolve conflict', `Resolve as "${resolution}"?`, async () => {
+    try {
+      await apiPost('/api/v1/conflicts/' + currentConflictId + '/resolve', { resolution });
+      showToast(`Resolved: ${resolution}`, 'success');
+      closeConflictModal();
+      loadConflicts();
+    } catch (e) {
+      showToast(e.message, 'error');
+    }
+  });
 }
 
 function openMergeUI() {
@@ -193,7 +194,7 @@ async function submitMerge() {
   const content = document.getElementById('merged-content').value;
   if (!content.trim()) { showToast('Merged content cannot be empty', 'error'); return; }
   try {
-    await apiPost('/api/conflicts/' + currentConflictId + '/resolve', {
+    await apiPost('/api/v1/conflicts/' + currentConflictId + '/resolve', {
       resolution: 'merged',
       merged_content: content,
     });
@@ -206,15 +207,16 @@ async function submitMerge() {
 }
 
 async function abandonConflict() {
-  if (!confirm('Abandon this conflict? Your upload will be lost.')) return;
-  try {
-    await apiPost('/api/conflicts/' + currentConflictId + '/abandon', {});
-    showToast('Conflict abandoned', 'success');
-    closeConflictModal();
-    loadConflicts();
-  } catch (e) {
-    showToast(e.message, 'error');
-  }
+  showConfirmModal('Abandon conflict', 'Abandon this conflict? Your upload will be lost.', async () => {
+    try {
+      await apiPost('/api/v1/conflicts/' + currentConflictId + '/abandon', {});
+      showToast('Conflict abandoned', 'success');
+      closeConflictModal();
+      loadConflicts();
+    } catch (e) {
+      showToast(e.message, 'error');
+    }
+  });
 }
 
 function escapeHtml(str) {

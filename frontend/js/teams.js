@@ -5,7 +5,7 @@ let currentTeamData = null;
 
 async function loadTeams() {
   try {
-    const teams = await apiGet('/api/teams') || [];
+    const teams = await apiGet('/api/v1/teams') || [];
     document.getElementById('teams-count').textContent = teams.length ? `(${teams.length})` : '';
     const grid = document.getElementById('teams-grid');
     const empty = document.getElementById('teams-empty');
@@ -59,7 +59,7 @@ async function submitNewTeam() {
   const desc = document.getElementById('new-team-desc').value.trim();
   if (!name) { showToast('Team name required', 'error'); return; }
   try {
-    await apiPost('/api/teams', { name, description: desc });
+    await apiPost('/api/v1/teams', { name, description: desc });
     showToast('Team created!', 'success');
     closeTeamModal();
     loadTeams();
@@ -79,13 +79,13 @@ async function openTeamView(teamId) {
   document.getElementById('team-view-desc').textContent = '';
 
   try {
-    const team = await apiGet('/api/teams/' + teamId);
+    const team = await apiGet('/api/v1/teams/' + teamId);
     currentTeamData = team;
     document.getElementById('team-view-name').textContent = team.name;
     document.getElementById('team-view-desc').textContent = team.description || 'No description';
 
     // Determine current user's role in the team
-    const members = await apiGet('/api/teams/' + teamId + '/members') || [];
+    const members = await apiGet('/api/v1/teams/' + teamId + '/members') || [];
     const myId = getCurrentUserId();
     const me = members.find(m => m.user_id === myId);
     console.log('TEAM VIEW DEBUG:', { myId, membersCount: members.length, members, me });
@@ -116,7 +116,7 @@ async function loadTeamFiles(teamId) {
   grid.innerHTML = '<div style="color:var(--muted);font-family:var(--mono);font-size:13px;padding:20px;">Loading...</div>';
   empty.style.display = 'none';
   try {
-    const resp = await apiGet('/api/files/?team_id=' + teamId);
+    const resp = await apiGet('/api/v1/files/?team_id=' + teamId);
     const files = (resp && resp.files) || [];
     if (!files.length) {
       grid.innerHTML = '';
@@ -136,7 +136,7 @@ async function loadTeamFiles(teamId) {
           <div class="file-icon">${getFileIcon(f.filename)}</div>
           <div class="file-name">${f.filename}</div>
           <div class="file-meta">
-            <span class="file-version">v${f.version}</span>
+            <span class="file-version">v${f.version != null ? f.version : 0}</span>
             <span>${formatSize(f.size)}</span>
           </div>
           <div class="file-actions">
@@ -155,7 +155,7 @@ async function loadTeamSettings(teamId) {
   const list = document.getElementById('team-members-list');
   list.innerHTML = '<div style="color:var(--muted);font-family:var(--mono);font-size:13px;">Loading...</div>';
   try {
-    const members = await apiGet('/api/teams/' + teamId + '/members') || [];
+    const members = await apiGet('/api/v1/teams/' + teamId + '/members') || [];
     document.getElementById('team-members-count').textContent = members.length ? `(${members.length})` : '';
     if (!members.length) {
       list.innerHTML = '<div style="color:var(--muted);font-size:13px;">No members yet</div>';
@@ -189,7 +189,7 @@ async function submitAddMember() {
   const role     = document.getElementById('add-member-role').value;
   if (!memberId) { showToast('Please select a user from search', 'error'); return; }
   try {
-    await apiPost('/api/teams/' + currentTeamId + '/members', { member_id: memberId, role });
+    await apiPost('/api/v1/teams/' + currentTeamId + '/members', { member_id: memberId, role });
     showToast('Member added!', 'success');
     document.getElementById('add-member-id').value = '';
     document.getElementById('user-search-input').value = '';
@@ -201,7 +201,7 @@ async function submitAddMember() {
 
 async function updateMemberRole(memberId, newRole) {
   try {
-    await apiPut(`/api/teams/${currentTeamId}/members/${memberId}/role`, { new_role: newRole });
+    await apiPut(`/api/v1/teams/${currentTeamId}/members/${memberId}/role`, { new_role: newRole });
     showToast('Role updated', 'success');
     loadTeamSettings(currentTeamId);
   } catch (e) {
@@ -210,14 +210,15 @@ async function updateMemberRole(memberId, newRole) {
 }
 
 async function removeMember(memberId) {
-  if (!confirm('Remove this member?')) return;
-  try {
-    await apiDelete(`/api/teams/${currentTeamId}/members/${memberId}`);
-    showToast('Member removed', 'success');
-    loadTeamSettings(currentTeamId);
-  } catch (e) {
-    showToast(e.message, 'error');
-  }
+  showConfirmModal('Remove member', 'Remove this member from the team?', async () => {
+    try {
+      await apiDelete(`/api/v1/teams/${currentTeamId}/members/${memberId}`);
+      showToast('Member removed', 'success');
+      loadTeamSettings(currentTeamId);
+    } catch (e) {
+      showToast(e.message, 'error');
+    }
+  });
 }
 
 // === Upload to team ===
@@ -233,7 +234,7 @@ async function uploadToCurrentTeam() {
     fd.append('file', file);
     fd.append('team_id', currentTeamId);
     try {
-      const res = await fetch('/api/files/upload', {
+      const res = await apiFetch('/api/v1/files/upload', {
         method: 'POST',
         headers: { 'Authorization': 'Bearer ' + getToken() },
         body: fd,
@@ -263,7 +264,7 @@ async function searchUsers(query) {
   }
   searchTimeout = setTimeout(async () => {
     try {
-      const users = await apiGet('/api/users/search?q=' + encodeURIComponent(query)) || [];
+      const users = await apiGet('/api/v1/users/search?q=' + encodeURIComponent(query)) || [];
       if (!users.length) {
         results.innerHTML = '<div style="padding:10px;color:var(--muted);font-size:13px;">No users found</div>';
         results.style.display = 'block';

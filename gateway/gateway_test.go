@@ -185,18 +185,6 @@ func TestUpload_MissingFile(t *testing.T) {
 	}
 }
 
-func TestGetFile_Success(t *testing.T) {
-	gw := newGateway()
-	req := httptest.NewRequest("GET", "/api/files/file-id", nil)
-	req.Header.Set("Authorization", "Bearer valid-token")
-	w := httptest.NewRecorder()
-	gw.setupRoutes().ServeHTTP(w, req)
-
-	if w.Code != http.StatusOK {
-		t.Errorf("expected 200, got %d", w.Code)
-	}
-}
-
 func TestGetFile_NotFound(t *testing.T) {
 	gw := &Gateway{
 		authClient:       &mockAuthClient{},
@@ -216,27 +204,37 @@ func TestGetFile_NotFound(t *testing.T) {
 	}
 }
 
-func TestDeleteFile_Success(t *testing.T) {
-	gw := newGateway()
-	req := httptest.NewRequest("DELETE", "/api/files/file-id", nil)
-	req.Header.Set("Authorization", "Bearer valid-token")
-	w := httptest.NewRecorder()
-	gw.setupRoutes().ServeHTTP(w, req)
-
-	if w.Code != http.StatusOK {
-		t.Errorf("expected 200, got %d", w.Code)
+// AuthenticatedRoutes — один тест вместо четырёх одинаковых
+func TestAuthenticatedRoutes_Return200(t *testing.T) {
+	tests := []struct {
+		name string
+		method string
+		path string
+		body interface{}
+	}{
+		{"GET /api/files/file-id", "GET", "/api/files/file-id", nil},
+		{"DELETE /api/files/file-id", "DELETE", "/api/files/file-id", nil},
+		{"GET /api/files/", "GET", "/api/files/", nil},
+		{"GET /api/files/file-id/history", "GET", "/api/files/file-id/history", nil},
 	}
-}
-
-func TestListFiles_Success(t *testing.T) {
 	gw := newGateway()
-	req := httptest.NewRequest("GET", "/api/files/", nil)
-	req.Header.Set("Authorization", "Bearer valid-token")
-	w := httptest.NewRecorder()
-	gw.setupRoutes().ServeHTTP(w, req)
-
-	if w.Code != http.StatusOK {
-		t.Errorf("expected 200, got %d", w.Code)
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var req *http.Request
+			if tt.body != nil {
+				b, _ := json.Marshal(tt.body)
+				req = httptest.NewRequest(tt.method, tt.path, bytes.NewBuffer(b))
+				req.Header.Set("Content-Type", "application/json")
+			} else {
+				req = httptest.NewRequest(tt.method, tt.path, nil)
+			}
+			req.Header.Set("Authorization", "Bearer valid-token")
+			w := httptest.NewRecorder()
+			gw.setupRoutes().ServeHTTP(w, req)
+			if w.Code != http.StatusOK {
+				t.Errorf("expected 200, got %d", w.Code)
+			}
+		})
 	}
 }
 
@@ -265,5 +263,47 @@ func TestRevert_Success(t *testing.T) {
 
 	if w.Code != http.StatusOK {
 		t.Errorf("expected 200, got %d", w.Code)
+	}
+}
+
+// ── SEARCH USERS ──
+
+func TestSearchUsers_Success(t *testing.T) {
+	gw := newGateway()
+	req := httptest.NewRequest("GET", "/api/users/search?q=test", nil)
+	req.Header.Set("Authorization", "Bearer valid-token")
+	w := httptest.NewRecorder()
+	gw.setupRoutes().ServeHTTP(w, req)
+
+	if w.Code != http.StatusOK {
+		t.Errorf("expected 200, got %d", w.Code)
+	}
+	var users []map[string]interface{}
+	json.NewDecoder(w.Body).Decode(&users)
+	if len(users) != 2 {
+		t.Errorf("expected 2 users, got %d", len(users))
+	}
+}
+
+func TestSearchUsers_EmptyQuery(t *testing.T) {
+	gw := newGateway()
+	req := httptest.NewRequest("GET", "/api/users/search", nil)
+	req.Header.Set("Authorization", "Bearer valid-token")
+	w := httptest.NewRecorder()
+	gw.setupRoutes().ServeHTTP(w, req)
+
+	if w.Code != http.StatusBadRequest {
+		t.Errorf("expected 400, got %d", w.Code)
+	}
+}
+
+func TestSearchUsers_Unauthenticated(t *testing.T) {
+	gw := newGateway()
+	req := httptest.NewRequest("GET", "/api/users/search?q=test", nil)
+	w := httptest.NewRecorder()
+	gw.setupRoutes().ServeHTTP(w, req)
+
+	if w.Code != http.StatusUnauthorized {
+		t.Errorf("expected 401, got %d", w.Code)
 	}
 }

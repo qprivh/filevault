@@ -3,6 +3,7 @@ package main
 import (
 	"log"
 	"filevault/internal/audit"
+	"filevault/internal/tls"
 	"net"
 
 	pb "filevault/proto/auth"
@@ -17,11 +18,20 @@ func main() {
 
 	auditClient := audit.NewClient()
 
-	grpcServer := grpc.NewServer()
+	jwtSecret := getEnv("JWT_SECRET", "")
+	if jwtSecret == "" {
+		log.Fatalf("JWT_SECRET environment variable is required")
+	}
+
+	tlsOpt, err := tls.ServerOption()
+	if err != nil {
+		log.Fatalf("tls setup: %v", err)
+	}
+	grpcServer := grpc.NewServer(tlsOpt)
 	pb.RegisterAuthServiceServer(grpcServer, &authServer{
-		db:        db,
-		jwtSecret: getEnv("JWT_SECRET", "change-me-in-production"),
-		audit: auditClient,
+		store:     newAuthStore(db),
+		jwtSecret: jwtSecret,
+		audit:     auditClient,
 	})
 	reflection.Register(grpcServer)
 

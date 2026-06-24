@@ -2,7 +2,7 @@
 
 > Self-hosted file storage with team collaboration, version history, granular sharing, and live conflict resolution.
 
-Built as a monorepo of seven Go microservices behind a single HTTPS gateway, with a vanilla-JS frontend. Designed to be one `docker-compose up` away from running.
+Built as a monorepo of seven Go microservices behind a single HTTPS gateway, with a vanilla-JS frontend. Designed to be one `docker-compose up` away from running. Optionally deployable on Kubernetes.
 
 ---
 
@@ -15,6 +15,31 @@ Built as a monorepo of seven Go microservices behind a single HTTPS gateway, wit
 - **Deduplication** — identical content is stored once on disk regardless of how many users upload it
 - **Audit log** — every mutation is recorded transactionally via an outbox pattern (at-least-once delivery, no lost events on rollback)
 - **TLS by default** — Nginx terminates HTTPS with a self-signed cert (replace for production)
+
+---
+
+## Quick start (Docker)
+
+**Requirements:** Docker Desktop (Windows/Mac) or Docker Engine (Linux) with `docker-compose`.
+
+```bash
+# 1. Clone and configure
+git clone https://01.tomorrow-school.ai/git/atakhtan/filevault.git
+cd filevault
+cp .env.example .env
+# Edit .env — set JWT_SECRET (any random string, min 32 chars)
+
+# 2. Start all services
+docker-compose up -d
+
+# 3. Wait ~15 seconds for all containers to become healthy
+# 4. Open https://localhost and accept the self-signed certificate
+# 5. Register, create an account, log in — you're in
+```
+
+**To stop:** `docker-compose down`
+
+**To wipe data:** `docker-compose down -v`
 
 ---
 
@@ -60,48 +85,120 @@ See [STATUS.md](STATUS.md) for the full API and schema reference.
 | Database | PostgreSQL 16 |
 | Reverse proxy / TLS | Nginx (Alpine) |
 | Frontend | Vanilla JS, Diff2Html + jsdiff for conflict viewer |
-| Orchestration | Docker Compose |
+| Orchestration | Docker Compose / Kubernetes |
 | Tests | `database/sql` + sqlmock (unit), live services (integration), Playwright (E2E) |
-
----
-
-## Quick start
-
-**Requirements:** Docker Desktop (Windows/Mac) or Docker Engine (Linux) with `docker-compose`.
-
-```bash
-git clone https://01.tomorrow-school.ai/git/atakhtan/filevault.git
-cd filevault
-docker-compose up -d
-```
-
-The schema initializes automatically from `docs/schema.sql` on first start. Wait ~15 seconds for all containers to become healthy.
-
-Open **https://localhost** and accept the self-signed certificate. Click **Register**, create an account, log in — you're in.
-
-To stop: `docker-compose down`. To wipe data: `docker-compose down -v`.
 
 ---
 
 ## Development mode
 
-For local development and integration tests, internal gRPC ports need to be exposed on the host machine. Use the dev override:
+For local development and integration tests, internal gRPC ports need to be exposed on the host machine:
 
 ```bash
 docker-compose -f docker-compose.yml -f docker-compose.dev.yml up -d
 ```
 
-This exposes services on ports 50051–50057. **Never use this override in production** — internal services bypass gateway authentication.
+This exposes services on ports 50051–50057, and mounts frontend as live volume (JS/CSS/HTML changes appear after hard refresh without rebuilding).
 
-For production, use the default compose file:
+**Never use this override in production** — internal services bypass gateway authentication.
+
+For production, use the default compose file — only ports 80, 443, 8080, and 5432 are exposed.
+
+---
+
+## Running the test suite
 
 ```bash
-docker-compose up -d
+# All Go tests (unit + integration)
+go test ./...
+
+# Single service with verbose output
+go test ./file-service/... -v
+
+# Playwright E2E (requires running dev stack)
+cd tests/e2e
+npm install
+npm test
 ```
 
-Only ports 80, 443, 8080, and 5432 are exposed in production mode.
+---
 
-The frontend mounts as a volume in dev mode, so JS/CSS/HTML changes appear after a hard refresh (`Ctrl+Shift+R`) without rebuilding any container.
+## Kubernetes deployment (Docker Desktop)
+
+> **Prerequisites:** Docker Desktop with Kubernetes enabled.
+> В Docker Desktop встроен свой K8s — включите в Settings → Kubernetes → Enable Kubernetes.
+
+### 1. Включить ingress-nginx
+
+```bash
+kubectl apply -f https://raw.githubusercontent.com/kubernetes/ingress-nginx/controller-v1.12.0/deploy/static/provider/cloud/deploy.yaml
+kubectl wait --namespace ingress-nginx --for=condition=ready pod --selector=app.kubernetes.io/component=controller --timeout=120s
+```
+
+### 2. Собрать образы
+
+Docker Desktop K8s использует образы из локального Docker daemon. Соберите их:
+
+```bash
+docker build -f auth-service/Dockerfile          -t filevault-auth:latest .
+docker build -f file-service/Dockerfile          -t filevault-files:latest .
+docker build -f version-service/Dockerfile       -t filevault-versions:latest .
+docker build -f audit-service/Dockerfile         -t filevault-audit:latest .
+docker build -f team-service/Dockerfile          -t filevault-teams:latest .
+docker build -f permission-service/Dockerfile    -t filevault-permissions:latest .
+docker build -f conflict-service/Dockerfile      -t filevault-conflicts:latest .
+docker build -f gateway/Dockerfile               -t filevault-gateway:latest .
+docker build -f nginx/Dockerfile                 -t filevault-nginx:latest .
+docker build -f docs/Dockerfile.postgres         -t filevault-db:latest .
+```
+
+### 3. Подготовить nginx конфиг
+
+В K8s Ingress терминирует TLS, поэтому nginx должен работать в HTTP-режиме:
+
+```bash
+# Для K8s — временно заменяем конфиг
+cp nginx/nginx-k8s.conf nginx/nginx.conf
+docker build -f nginx/Dockerfile -t filevault-nginx:latest .
+```
+
+### 4. Деплой
+
+```bash
+kubectl apply -f k8s/00-namespace.yaml
+kubectl apply -f k8s/01-secrets.yaml
+kubectl apply -f k8s/03-schema-configmap.yaml
+kubectl apply -f k8s/02-postgres.yaml
+kubectl wait --for=condition=ready pod -l app=filevault-db -n filevault --timeout=120s
+kubectl apply -f k8s/04-service-template.yaml
+kubectl apply -f k8s/05-ingress.yaml
+```
+
+### 5. Настроить hosts
+
+Добавьте в файл hosts (`C:\Windows\System32\drivers\etc\hosts` для Windows, `/etc/hosts` для Linux/Mac):
+
+```
+127.0.0.1 filevault.local
+```
+
+### 6. Открыть в браузере
+
+```
+http://filevault.local
+```
+
+### 7. Вернуть конфиг обратно для Docker
+
+```bash
+git checkout -- nginx/nginx.conf
+```
+
+### Остановка
+
+```bash
+kubectl delete namespace filevault
+```
 
 ---
 
@@ -168,79 +265,21 @@ Open the second user in an incognito window so both sessions are live at the sam
 8. Try **Update file** again → blocked (viewer cannot write)
 9. Try delete (if button shown) → blocked
 
-### Scenario 4 — Conflict detection (the killer feature)
+### Scenario 4 — Conflict detection
 
-The most interesting flow. Requires both windows logged in at the same time.
+Requires both windows logged in at the same time. Both users members of a team with editor role.
 
-**Setup:** Both users are members of team "Engineering" with editor role; a text file `report.txt` exists in the team.
-
-1. **Both alice and bob:** open `report.txt` in FileDetails → both see version N (say, `v1`)
-
-2. **Alice (window 1):** click **⬆ Update file** → pick a local file with content `"Alice's notes"` → uploads as `v2`. Server is now at v2.
-
-3. **Bob (window 2, still showing v1 — does not refresh):** click **⬆ Update file** → pick a different local file with content `"Bob's notes"` → frontend sends `based_on_version=1`.
-
-4. Backend sees `1 < 2` and content differs → creates a **conflict**, returns `{"status":"conflict","conflict_id":"..."}` instead of writing v3.
-
-5. Bob's UI auto-opens the **Conflict viewer**:
-   - Compact banner: `You based on v1 → Server is at v2`
-   - **Side-by-side diff**: server content on the left, Bob's upload on the right, additions in green / removals in red
-   - Four actions:
-     - **Keep mine** → bob's content becomes v3
-     - **Keep server** → bob's upload discarded, server stays at v2
-     - **Merge manually** → opens a textarea pre-filled with the server's content, flanked by reference panes showing both sides; Bob edits the final text and submits
-     - **Abandon** → conflict marked abandoned, bob's upload lost
-
-6. Sidebar → **Conflicts** → log of all conflicts with their resolution
+1. Both alice and bob open `report.txt` → both see v1
+2. Alice uploads new content → v2
+3. Bob (still on v1) uploads → server returns conflict
+4. Bob sees the Conflict viewer with side-by-side diff
+5. Bob picks "Keep mine" → conflict resolved
 
 ### Scenario 5 — Audit log
-
-Every mutating action writes to `audit_logs` via the outbox. To inspect:
 
 ```bash
 docker exec filevault-db psql -U postgres -d filevault \
   -c "SELECT action, created_at FROM audit_logs ORDER BY created_at DESC LIMIT 20;"
-```
-
-Expected actions across the scenarios above:
-
-`register`, `login`, `upload_created`, `upload_new_version`, `upload_dedup`, `upload_duplicate`, `upload_conflict`, `download`, `revert`, `delete`, `permission_grant`, `permission_revoke`, `team_create`, `team_member_add`, `team_role_update`, `team_member_remove`, `conflict_detected`, `conflict_resolved`, `conflict_abandoned`
-
-To see pending outbox rows (none expected, since the worker drains every 2s):
-
-```bash
-docker exec filevault-db psql -U postgres -d filevault \
-  -c "SELECT COUNT(*) FROM audit_outbox WHERE processed_at IS NULL;"
-```
-
----
-
-## Running the test suite
-
-All Go tests (113 unit + 9 integration):
-
-```bash
-go test ./...
-```
-
-Just check for failures:
-
-```bash
-go test ./... 2>&1 | grep -E "FAIL|ok"
-```
-
-Single service with verbose output:
-
-```bash
-go test ./file-service/... -v
-```
-
-Playwright E2E (60 tests; requires the dev stack running):
-
-```bash
-cd tests/playwright
-npm install
-npm test
 ```
 
 ---
@@ -249,31 +288,23 @@ npm test
 
 ```
 filevault/
-├── docker-compose.yml        # production stack
-├── docker-compose.dev.yml    # exposes internal gRPC ports
-├── docs/schema.sql           # auto-applied on first DB start
-├── proto/                    # gRPC contracts
-│   ├── auth/      ├── file/
-│   ├── version/   ├── team/
-│   ├── permission/├── audit/
-│   └── conflict/
-├── internal/audit/           # shared outbox client (used by all 6 mutating services)
-├── auth-service/             # JWT issue/validate, user search
-├── file-service/             # upload, download, team-link, name lookup
-├── version-service/          # history, revert, compare
-├── team-service/             # teams, memberships, roles
-├── permission-service/       # direct ACL grants
-├── conflict-service/         # detect/resolve, persisted bytea content
-├── audit-service/            # outbox worker → audit_logs, query API
-├── gateway/                  # HTTP → gRPC, JWT middleware, status mapping
-├── nginx/                    # TLS termination, reverse proxy
-├── frontend/                 # vanilla JS, served by nginx
-│   ├── index.html
-│   ├── css/styles.css
-│   └── js/{auth,files,teams,file-details,conflicts,permissions,api,ui}.js
-├── tests/integration/        # Go tests against live containers
-├── tests/playwright/         # browser + API E2E
-└── STATUS.md                 # living architecture reference
+├── docker-compose.yml           # production Docker stack
+├── docker-compose.dev.yml       # dev override (ports + live frontend)
+├── k8s/                         # Kubernetes manifests
+├── docs/schema.sql              # auto-applied on first DB start
+├── docs/migrations/             # incremental migrations
+├── proto/                       # gRPC contracts
+├── internal/                    # shared libraries
+│   ├── audit/                   # transactional outbox client
+│   ├── authz/                   # authorization checker
+│   └── tls/                     # TLS configuration
+├── *-service/                   # microservices (7 total)
+├── gateway/                     # HTTP → gRPC proxy
+├── frontend/                    # vanilla JS UI
+├── nginx/                       # reverse proxy configs
+│   ├── nginx.conf               # Docker (production)
+│   └── nginx-k8s.conf           # K8s (no TLS, Ingress handles it)
+└── tests/                       # integration + E2E
 ```
 
 ---
@@ -281,6 +312,31 @@ filevault/
 ## API reference
 
 The full REST and gRPC API surface — endpoints, methods, authorization rules, error mappings — lives in [STATUS.md](STATUS.md).
+
+---
+
+## Switching between Docker and K8s nginx configs
+
+Docker Compose uses nginx to terminate HTTPS. Kubernetes uses Ingress for TLS, so nginx should run in HTTP mode.
+
+```bash
+# For Docker (default)
+git checkout -- nginx/nginx.conf
+
+# For K8s
+cp nginx/nginx-k8s.conf nginx/nginx.conf
+docker build -f nginx/Dockerfile -t filevault-nginx:latest .
+# Then deploy to cluster
+
+# Switch back to Docker
+git checkout -- nginx/nginx.conf
+```
+
+---
+
+## Versioning
+
+This project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). See [CHANGELOG.md](CHANGELOG.md) for release history.
 
 ---
 

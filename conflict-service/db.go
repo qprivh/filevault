@@ -3,6 +3,7 @@ package main
 import (
 	"database/sql"
 	"fmt"
+	"time"
 	"log"
 	"os"
 
@@ -30,6 +31,9 @@ func connectDB() *sql.DB {
 		log.Fatalf("failed to connect db: %v", err)
 	}
 
+	db.SetMaxOpenConns(25)
+	db.SetMaxIdleConns(10)
+	db.SetConnMaxLifetime(5 * time.Minute)
 	log.Println("connected to PostgreSQL")
 	return db
 }

@@ -4,12 +4,33 @@ All notable changes to FileVault are documented in this file.
 Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 versioning follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [1.1.0] — 2026-06-22
 
-### Planned
-- Team Service (team management, member roles)
-- Permission Service (RBAC, file sharing)
-- Conflict Service (concurrent edit resolution)
+### Added
+- gRPC TLS: shared `internal/tls` package — all 8 services support TLS_ENABLED=true/false
+- CI/CD pipeline: `.github/workflows/ci.yml` — build, vet, test (incl. -race), lint, Docker build
+- Retry + circuit breaker in gateway: retryInterceptor (2 attempts, 100ms backoff) + circuitBreaker (5 failures → 10s open)
+- Authorization shared library: `internal/authz/checker.go` — replaces duplicated checkFileAccess in file-service and version-service
+- Download integrity check: GetFile verifies SHA-256 content hash before returning
+- API versioning: `/api/v1/` routes added; legacy `/api/` routes preserved for backward compatibility
+- CompareVersions: line-based diff via `github.com/sergi/go-diff` (replaces previous "not implemented yet" stub)
+- uploader_email in version history: GetHistory JOINs users table, returns email alongside uploaded_by UUID
+- CONTRIBUTING.md: Git Flow, branch naming, PR template, release procedure, test instructions
+- `.env.example` with JWT_SECRET documentation
+- `scripts/gen-certs.sh` for self-signed TLS certificate generation
+- git tags v0.1.0, v0.2.0, v0.3.0, v0.4.0-alpha (missing versions from CHANGELOG)
+
+### Changed
+- **RevertToVersion** is now transactional: wrapped in BeginTx/Commit, audit via LogTx inside the same transaction
+- **JWT_SECRET** is now required: default `"change-me-in-production"` removed; auth-service fatals if env var is empty
+- **docker-compose.yml**: JWT_SECRET via `${JWT_SECRET:?}`, shared TLS_ENABLED variable, yaml anchors for service config
+- **gateway Dockerfile**: now copies `internal/` directory for tls/authz packages
+- **audit-service Dockerfile**: now copies `internal/` directory for tls package
+- **Frontend**: API calls migrated from `/api/` to `/api/v1/` via `API_BASE = '/api/v1'`
+
+### Fixed
+- TestRevertToVersion_Success now correctly mocks BeginTx/Commit flow
+- TestGetFile tests updated to include file_hash column in query expectations
 
 ## [0.4.0-alpha] — 2026-06-03
 
@@ -52,7 +73,8 @@ versioning follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Docker Compose orchestration
 - TDD setup with sqlmock
 
-[Unreleased]: https://01.tomorrow-school.ai/git/nkamenov/filevault/compare/v0.4.0-alpha...HEAD
+[1.1.0]: https://01.tomorrow-school.ai/git/nkamenov/filevault/releases/tag/v1.1.0
+[Unreleased]: https://01.tomorrow-school.ai/git/nkamenov/filevault/compare/v1.1.0...HEAD
 [0.4.0-alpha]: https://01.tomorrow-school.ai/git/nkamenov/filevault/releases/tag/v0.4.0-alpha
 [0.3.0]: https://01.tomorrow-school.ai/git/nkamenov/filevault/releases/tag/v0.3.0
 [0.2.0]: https://01.tomorrow-school.ai/git/nkamenov/filevault/releases/tag/v0.2.0

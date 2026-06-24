@@ -8,6 +8,7 @@ import (
 	"os/signal"
 	"syscall"
 
+	"filevault/internal/tls"
 	pb "filevault/proto/audit"
 
 	"google.golang.org/grpc"
@@ -33,8 +34,12 @@ func main() {
 		cancel()
 	}()
 
-	grpcServer := grpc.NewServer()
-	pb.RegisterAuditServiceServer(grpcServer, &auditServer{db: db})
+	tlsOpt, err := tls.ServerOption()
+	if err != nil {
+		log.Fatalf("tls setup: %v", err)
+	}
+	grpcServer := grpc.NewServer(tlsOpt)
+	pb.RegisterAuditServiceServer(grpcServer, &auditServer{store: newAuditStore(db)})
 	reflection.Register(grpcServer)
 
 	port := getEnv("GRPC_PORT", "50054")

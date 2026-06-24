@@ -6,10 +6,15 @@ import (
 	"testing"
 	"time"
 
+	"filevault/internal/audit"
 	pb "filevault/proto/team"
 
 	"github.com/DATA-DOG/go-sqlmock"
 )
+
+func newTeamTestServer(db *sql.DB) *teamServer {
+	return &teamServer{store: newTeamStore(db), audit: audit.NewClient()}
+}
 
 // ===== CreateTeam =====
 
@@ -29,7 +34,7 @@ func TestCreateTeam_Success(t *testing.T) {
 		WillReturnResult(sqlmock.NewResult(0, 1))
 	mock.ExpectCommit()
 
-	server := &teamServer{db: db}
+	server := newTeamTestServer(db)
 	resp, err := server.CreateTeam(context.Background(), &pb.CreateTeamRequest{
 		Name:        "DevOps Team",
 		Description: "Platform engineering",
@@ -50,7 +55,7 @@ func TestCreateTeam_EmptyName(t *testing.T) {
 	db, _, _ := sqlmock.New()
 	defer db.Close()
 
-	server := &teamServer{db: db}
+	server := newTeamTestServer(db)
 	_, err := server.CreateTeam(context.Background(), &pb.CreateTeamRequest{
 		Name:   "",
 		UserId: "user-1",
@@ -69,7 +74,7 @@ func TestCreateTeam_DBError(t *testing.T) {
 		WillReturnError(sql.ErrConnDone)
 	mock.ExpectRollback()
 
-	server := &teamServer{db: db}
+	server := newTeamTestServer(db)
 	_, err := server.CreateTeam(context.Background(), &pb.CreateTeamRequest{
 		Name:   "Test",
 		UserId: "user-1",
@@ -97,7 +102,7 @@ func TestGetTeam_Success(t *testing.T) {
 			"id", "name", "description", "created_by", "created_at",
 		}).AddRow("team-1", "Engineering", "Engineering team", "user-1", time.Now()))
 
-	server := &teamServer{db: db}
+	server := newTeamTestServer(db)
 	resp, err := server.GetTeam(context.Background(), &pb.GetTeamRequest{
 		TeamId: "team-1",
 		UserId: "user-1",
@@ -118,7 +123,7 @@ func TestGetTeam_NotMember(t *testing.T) {
 		WithArgs("team-1", "outsider").
 		WillReturnRows(sqlmock.NewRows([]string{"exists"}).AddRow(false))
 
-	server := &teamServer{db: db}
+	server := newTeamTestServer(db)
 	_, err := server.GetTeam(context.Background(), &pb.GetTeamRequest{
 		TeamId: "team-1",
 		UserId: "outsider",
@@ -144,7 +149,7 @@ func TestAddMember_Success(t *testing.T) {
 		WithArgs("team-1", "new-member", "editor").
 		WillReturnResult(sqlmock.NewResult(0, 1))
 
-	server := &teamServer{db: db}
+	server := newTeamTestServer(db)
 	resp, err := server.AddMember(context.Background(), &pb.AddMemberRequest{
 		TeamId:   "team-1",
 		UserId:   "admin-user",
@@ -168,7 +173,7 @@ func TestAddMember_NotAdmin(t *testing.T) {
 		WithArgs("team-1", "editor-user").
 		WillReturnRows(sqlmock.NewRows([]string{"role"}).AddRow("editor"))
 
-	server := &teamServer{db: db}
+	server := newTeamTestServer(db)
 	_, err := server.AddMember(context.Background(), &pb.AddMemberRequest{
 		TeamId:   "team-1",
 		UserId:   "editor-user",
@@ -188,7 +193,7 @@ func TestAddMember_InvalidRole(t *testing.T) {
 		WithArgs("team-1", "admin-user").
 		WillReturnRows(sqlmock.NewRows([]string{"role"}).AddRow("admin"))
 
-	server := &teamServer{db: db}
+	server := newTeamTestServer(db)
 	_, err := server.AddMember(context.Background(), &pb.AddMemberRequest{
 		TeamId:   "team-1",
 		UserId:   "admin-user",
@@ -214,7 +219,7 @@ func TestRemoveMember_Success(t *testing.T) {
 		WithArgs("team-1", "leaving-member").
 		WillReturnResult(sqlmock.NewResult(0, 1))
 
-	server := &teamServer{db: db}
+	server := newTeamTestServer(db)
 	resp, err := server.RemoveMember(context.Background(), &pb.RemoveMemberRequest{
 		TeamId:   "team-1",
 		UserId:   "admin-user",
@@ -236,7 +241,7 @@ func TestRemoveMember_NotAdmin(t *testing.T) {
 		WithArgs("team-1", "viewer-user").
 		WillReturnRows(sqlmock.NewRows([]string{"role"}).AddRow("viewer"))
 
-	server := &teamServer{db: db}
+	server := newTeamTestServer(db)
 	_, err := server.RemoveMember(context.Background(), &pb.RemoveMemberRequest{
 		TeamId:   "team-1",
 		UserId:   "viewer-user",
@@ -261,7 +266,7 @@ func TestUpdateMemberRole_Success(t *testing.T) {
 		WithArgs("admin", "team-1", "user-2").
 		WillReturnResult(sqlmock.NewResult(0, 1))
 
-	server := &teamServer{db: db}
+	server := newTeamTestServer(db)
 	resp, err := server.UpdateMemberRole(context.Background(), &pb.UpdateMemberRoleRequest{
 		TeamId:   "team-1",
 		UserId:   "admin-user",
@@ -297,7 +302,7 @@ func TestListTeamMembers_Success(t *testing.T) {
 		WithArgs("team-1").
 		WillReturnRows(rows)
 
-	server := &teamServer{db: db}
+	server := newTeamTestServer(db)
 	resp, err := server.ListTeamMembers(context.Background(), &pb.ListTeamMembersRequest{
 		TeamId: "team-1",
 		UserId: "member-1",
@@ -326,7 +331,7 @@ func TestListUserTeams_Success(t *testing.T) {
 		WithArgs("user-1").
 		WillReturnRows(rows)
 
-	server := &teamServer{db: db}
+	server := newTeamTestServer(db)
 	resp, err := server.ListUserTeams(context.Background(), &pb.ListUserTeamsRequest{
 		UserId: "user-1",
 	})
@@ -348,7 +353,7 @@ func TestListUserTeams_Empty(t *testing.T) {
 			"id", "name", "description", "created_by", "created_at",
 		}))
 
-	server := &teamServer{db: db}
+	server := newTeamTestServer(db)
 	resp, err := server.ListUserTeams(context.Background(), &pb.ListUserTeamsRequest{
 		UserId: "loner",
 	})

@@ -12,6 +12,14 @@ import (
 	"golang.org/x/crypto/bcrypt"
 )
 
+func newAuthTestServer(db *sql.DB) *authServer {
+	return &authServer{store: newAuthStore(db), db: db, jwtSecret: "test-secret"}
+}
+
+func newAuthTestServerNoDB() *authServer {
+	return &authServer{jwtSecret: "test-secret"}
+}
+
 func TestRegister_Success(t *testing.T) {
 	db, mock, _ := sqlmock.New()
 	defer db.Close()
@@ -21,7 +29,7 @@ func TestRegister_Success(t *testing.T) {
 	mock.ExpectQuery("INSERT INTO users").
 		WillReturnRows(sqlmock.NewRows([]string{"id"}).AddRow("test-uuid-1234"))
 
-	server := &authServer{db: db, jwtSecret: "test-secret"}
+	server := newAuthTestServer(db)
 	resp, err := server.Register(context.Background(), &pb.RegisterRequest{
 		Username: "testuser",
 		Email:    "test@example.com",
@@ -43,7 +51,7 @@ func TestRegister_DuplicateEmail(t *testing.T) {
 	mock.ExpectQuery("SELECT EXISTS").
 		WillReturnRows(sqlmock.NewRows([]string{"exists"}).AddRow(true))
 
-	server := &authServer{db: db, jwtSecret: "test-secret"}
+	server := newAuthTestServer(db)
 	_, err := server.Register(context.Background(), &pb.RegisterRequest{
 		Username: "testuser",
 		Email:    "existing@example.com",
@@ -61,7 +69,7 @@ func TestRegister_DBErrorOnCheck(t *testing.T) {
 
 	mock.ExpectQuery("SELECT EXISTS").WillReturnError(sql.ErrConnDone)
 
-	server := &authServer{db: db, jwtSecret: "test-secret"}
+	server := newAuthTestServer(db)
 	_, err := server.Register(context.Background(), &pb.RegisterRequest{
 		Email: "u@test.com", Password: "pass",
 	})
@@ -78,7 +86,7 @@ func TestRegister_DBErrorOnInsert(t *testing.T) {
 		WillReturnRows(sqlmock.NewRows([]string{"exists"}).AddRow(false))
 	mock.ExpectQuery("INSERT INTO users").WillReturnError(sql.ErrConnDone)
 
-	server := &authServer{db: db, jwtSecret: "test-secret"}
+	server := newAuthTestServer(db)
 	_, err := server.Register(context.Background(), &pb.RegisterRequest{
 		Email: "u@test.com", Password: "pass",
 	})
@@ -96,7 +104,7 @@ func TestLogin_Success(t *testing.T) {
 		WillReturnRows(sqlmock.NewRows([]string{"id", "password_hash"}).
 			AddRow("user-uuid", string(hash)))
 
-	server := &authServer{db: db, jwtSecret: "test-secret"}
+	server := newAuthTestServer(db)
 	resp, err := server.Login(context.Background(), &pb.LoginRequest{
 		Email:    "u@test.com",
 		Password: "password123",
@@ -124,7 +132,7 @@ func TestLogin_WrongPassword(t *testing.T) {
 		WillReturnRows(sqlmock.NewRows([]string{"id", "password_hash"}).
 			AddRow("user-uuid", string(hash)))
 
-	server := &authServer{db: db, jwtSecret: "test-secret"}
+	server := newAuthTestServer(db)
 	_, err := server.Login(context.Background(), &pb.LoginRequest{
 		Email:    "u@test.com",
 		Password: "wrong-password",
@@ -141,7 +149,7 @@ func TestLogin_UserNotFound(t *testing.T) {
 	mock.ExpectQuery("SELECT id, password_hash FROM users").
 		WillReturnError(sql.ErrNoRows)
 
-	server := &authServer{db: db, jwtSecret: "test-secret"}
+	server := newAuthTestServer(db)
 	_, err := server.Login(context.Background(), &pb.LoginRequest{
 		Email:    "nobody@test.com",
 		Password: "pass",
@@ -152,7 +160,7 @@ func TestLogin_UserNotFound(t *testing.T) {
 }
 
 func TestValidateToken_Valid(t *testing.T) {
-	server := &authServer{jwtSecret: "test-secret"}
+	server := newAuthTestServerNoDB()
 	tok, err := server.generateToken("user-id-1", "u@test.com", 15*time.Minute)
 	if err != nil {
 		t.Fatalf("token generation failed: %v", err)
@@ -174,7 +182,7 @@ func TestValidateToken_Valid(t *testing.T) {
 }
 
 func TestValidateToken_Invalid(t *testing.T) {
-	server := &authServer{jwtSecret: "test-secret"}
+	server := newAuthTestServerNoDB()
 	resp, _ := server.ValidateToken(context.Background(), &pb.ValidateRequest{
 		Token: "invalid.junk.token",
 	})
@@ -184,7 +192,7 @@ func TestValidateToken_Invalid(t *testing.T) {
 }
 
 func TestValidateToken_EmptyToken(t *testing.T) {
-	server := &authServer{jwtSecret: "test-secret"}
+	server := newAuthTestServerNoDB()
 	resp, _ := server.ValidateToken(context.Background(), &pb.ValidateRequest{Token: ""})
 	if resp.Valid {
 		t.Error("expected invalid for empty token")
@@ -214,7 +222,7 @@ func TestSearchUsers_ByEmail(t *testing.T) {
 		WithArgs("%ali%", int32(10)).
 		WillReturnRows(rows)
 
-	server := &authServer{db: db}
+	server := newAuthTestServer(db)
 	resp, err := server.SearchUsers(context.Background(), &pb.SearchUsersRequest{
 		Query: "ali",
 		Limit: 10,
@@ -231,7 +239,7 @@ func TestSearchUsers_EmptyQuery(t *testing.T) {
 	db, _, _ := sqlmock.New()
 	defer db.Close()
 
-	server := &authServer{db: db}
+	server := newAuthTestServer(db)
 	_, err := server.SearchUsers(context.Background(), &pb.SearchUsersRequest{
 		Query: "",
 	})
@@ -248,7 +256,7 @@ func TestSearchUsers_DefaultLimit(t *testing.T) {
 		WithArgs("%test%", int32(10)). // default = 10
 		WillReturnRows(sqlmock.NewRows([]string{"id", "username", "email"}))
 
-	server := &authServer{db: db}
+	server := newAuthTestServer(db)
 	_, err := server.SearchUsers(context.Background(), &pb.SearchUsersRequest{
 		Query: "test",
 		Limit: 0, // не задан

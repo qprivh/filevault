@@ -111,6 +111,12 @@
   }
   .btn-primary:hover { background: #5a52e0; transform: translateY(-1px); }
   .btn-primary:active { transform: translateY(0); }
+  .btn-secondary {
+    background: var(--surface2); border: 1px solid var(--border); color: var(--text);
+    font-family: var(--sans); font-size: 14px; font-weight: 600; cursor: pointer;
+    border-radius: 8px; transition: all 0.2s;
+  }
+  .btn-secondary:hover { background: var(--border); }
   .error-msg { color: var(--danger); font-size: 13px; margin-top: 12px; font-family: var(--mono); display: none; }
 
   /* ── MAIN APP ── */
@@ -304,7 +310,7 @@
   .version-info { display: flex; flex-direction: column; gap: 4px; }
   .version-num { font-weight: 700; font-size: 14px; }
   .version-date { font-family: var(--mono); font-size: 11px; color: var(--muted); }
-  .version-comment { font-size: 13px; color: var(--muted); }
+  .version-comment { font-size: 13px; color: var(--muted); display: none; }
   .btn-revert {
     background: rgba(108,99,255,0.15);
     border: 1px solid rgba(108,99,255,0.3);

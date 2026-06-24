@@ -1,3 +1,4 @@
+// Auth Service — user registration, login, JWT validation, user search.
 syntax = "proto3";
 
 package auth;
@@ -5,16 +6,20 @@ package auth;
 option go_package = "filevault/proto/auth";
 
 service AuthService {
+    // Register creates a new user account. Passwords are bcrypt-hashed.
     rpc Register(RegisterRequest)      returns (RegisterResponse);
+    // Login authenticates by email+password, returns JWT access+refresh tokens.
     rpc Login(LoginRequest)            returns (LoginResponse);
+    // ValidateToken checks JWT validity and returns the embedded user_id and email.
     rpc ValidateToken(ValidateRequest) returns (ValidateResponse);
+    // SearchUsers finds users by email or username prefix (max 10 results).
     rpc SearchUsers(SearchUsersRequest) returns (SearchUsersResponse);
 }
 
 message RegisterRequest {
     string username = 1;
     string email    = 2;
-    string password = 3;
+    string password = 3;  // raw password, will be bcrypt-hashed server-side
 }
 
 message RegisterResponse {
@@ -28,13 +33,13 @@ message LoginRequest {
 }
 
 message LoginResponse {
-    string access_token  = 1;
-    string refresh_token = 2;
+    string access_token  = 1;  // JWT, 15min expiry
+    string refresh_token = 2;  // JWT, 7 day expiry
     string user_id       = 3;
 }
 
 message ValidateRequest {
-    string token = 1;
+    string token = 1;  // JWT access token
 }
 
 message ValidateResponse {
@@ -44,8 +49,8 @@ message ValidateResponse {
 }
 
 message SearchUsersRequest {
-    string query = 1;   // часть email или username
-    int32  limit = 2;   // макс результатов (default 10)
+    string query = 1;   // partial email or username match
+    int32  limit = 2;   // max results (clamped to 10 server-side)
 }
 
 message UserInfo {

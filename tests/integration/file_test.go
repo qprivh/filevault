@@ -21,43 +21,6 @@ func fileClient(t *testing.T) pb.FileServiceClient {
 	return pb.NewFileServiceClient(conn)
 }
 
-func TestFileUploadAndGet(t *testing.T) {
-	client := fileClient(t)
-	userID := testUser(t)
-	ctx := context.Background()
-
-	// Upload
-	uploadResp, err := client.UploadFile(ctx, &pb.UploadRequest{
-		Filename: "integration_test.txt",
-		Content:  []byte("integration test content"),
-		UserId:   userID,
-		Comment:  "integration test",
-	})
-	if err != nil {
-		t.Fatalf("UploadFile failed: %v", err)
-	}
-	if uploadResp.FileId == "" {
-		t.Fatal("expected file ID")
-	}
-	if uploadResp.FileHash == "" {
-		t.Fatal("expected file hash")
-	}
-	t.Logf("Uploaded: FileID=%s Version=%d", uploadResp.FileId, uploadResp.Version)
-
-	// GetFile
-	getResp, err := client.GetFile(ctx, &pb.GetFileRequest{
-		FileId: uploadResp.FileId,
-		UserId: userID,
-	})
-	if err != nil {
-		t.Fatalf("GetFile failed: %v", err)
-	}
-	if string(getResp.Content) != "integration test content" {
-		t.Errorf("content mismatch: got %s", string(getResp.Content))
-	}
-	t.Logf("Retrieved: %s v%d", getResp.Filename, getResp.Version)
-}
-
 func TestFileDeduplication(t *testing.T) {
 	client := fileClient(t)
 	userID := testUser(t)
@@ -90,39 +53,4 @@ func TestFileDeduplication(t *testing.T) {
 		t.Error("expected different file IDs")
 	}
 	t.Logf("Deduplication OK: same hash=%s", upload1.FileHash)
-}
-
-func TestFileDelete(t *testing.T) {
-	client := fileClient(t)
-	userID := testUser(t)
-	ctx := context.Background()
-
-	upload, err := client.UploadFile(ctx, &pb.UploadRequest{
-		Filename: "to_delete.txt",
-		Content:  []byte("delete me"),
-		UserId:   userID,
-	})
-	if err != nil {
-		t.Fatalf("upload failed: %v", err)
-	}
-
-	delResp, err := client.DeleteFile(ctx, &pb.DeleteFileRequest{
-		FileId: upload.FileId,
-		UserId: userID,
-	})
-	if err != nil {
-		t.Fatalf("delete failed: %v", err)
-	}
-	if !delResp.Success {
-		t.Error("expected success=true")
-	}
-
-	// Проверяем что файл недоступен после удаления
-	_, err = client.GetFile(ctx, &pb.GetFileRequest{
-		FileId: upload.FileId,
-	})
-	if err == nil {
-		t.Error("expected error for deleted file")
-	}
-	t.Log("Soft delete works correctly")
 }

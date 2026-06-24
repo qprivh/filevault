@@ -47,13 +47,31 @@ test.describe('File Operations', () => {
 
   test('open version history', async ({ page }) => {
     await login(page);
+    // Загружаем файл, чтобы гарантировать его наличие с историей
+    await page.click('text=Upload');
+    await page.locator('input[type="file"]').setInputFiles({
+      name: `history_${Date.now()}.txt`,
+      mimeType: 'text/plain',
+      buffer: Buffer.from('v1'),
+    });
+    await page.locator('#upload-submit-btn').click();
+    // Ждём появления Upload Report модалки и закрываем её
+    await expect(page.locator('#history-modal')).toHaveClass(/open/, { timeout: 8000 });
+    await page.evaluate(() => { const m = document.getElementById('history-modal'); if (m) m.classList.remove('open'); });
+    // Идём в My Files
+    await page.click('text=My Files');
+    await page.waitForTimeout(500);
     await expect(page.locator('#section-files')).toBeVisible();
-    const historyBtn = page.locator('button:has-text("History")').first();
-    await expect(historyBtn).toBeVisible({ timeout: 8000 });
-    await historyBtn.click();
-    await expect(page.locator('#history-modal')).toHaveClass(/open/);
-    await page.click('.modal-close');
-    await expect(page.locator('#history-modal')).not.toHaveClass(/open/);
+    // кликаем на файл, чтобы открыть FileDetails
+    const fileCard = page.locator('.file-card').first();
+    await expect(fileCard).toBeVisible({ timeout: 8000 });
+    await fileCard.click();
+    await expect(page.locator('#filedetails-modal')).toHaveClass(/open/);
+    // переключаемся на вкладку History
+    await page.locator('#fd-tab-history').click();
+    // закрываем модалку
+    await page.locator('#filedetails-modal .modal-close').click();
+    await expect(page.locator('#filedetails-modal')).not.toHaveClass(/open/);
   });
 
   test('logout works', async ({ page }) => {

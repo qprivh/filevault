@@ -1,9 +1,12 @@
 package main
 
 import (
+	"context"
 	"log"
 	"net/http"
+	"time"
 
+	"filevault/internal/tls"
 	authpb "filevault/proto/auth"
 	conflictpb "filevault/proto/conflict"
 	filepb "filevault/proto/file"
@@ -12,50 +15,53 @@ import (
 	versionpb "filevault/proto/version"
 
 	"google.golang.org/grpc"
-	"google.golang.org/grpc/credentials/insecure"
 )
 
-func main() {
-	authConn, err := grpc.NewClient(getEnv("AUTH_SERVICE", "localhost:50051"),
-		grpc.WithTransportCredentials(insecure.NewCredentials()))
+func grpcConn(addr string) *grpc.ClientConn {
+	dialOpt, err := tls.DialOption()
 	if err != nil {
-		log.Fatalf("failed to connect to auth service: %v", err)
+		log.Fatalf("gateway tls dial option: %v", err)
 	}
+	cb := newCircuitBreaker()
+	conn, err := grpc.NewClient(addr, dialOpt,
+		grpc.WithDefaultCallOptions(
+			grpc.MaxCallRecvMsgSize(110*1024*1024),
+			grpc.MaxCallSendMsgSize(110*1024*1024),
+		),
+		grpc.WithUnaryInterceptor(
+			func(ctx context.Context, method string, req, reply interface{},
+				cc *grpc.ClientConn, invoker grpc.UnaryInvoker, opts ...grpc.CallOption) error {
+				return retryInterceptor(2, 100*time.Millisecond)(
+					ctx, method, req, reply, cc,
+					func(ctx context.Context, method string, req, reply interface{},
+						cc *grpc.ClientConn, opts ...grpc.CallOption) error {
+						return cb.call(ctx, method, req, reply, cc, invoker, opts...)
+					}, opts...)
+			}),
+	)
+	if err != nil {
+		log.Fatalf("failed to connect to %s: %v", addr, err)
+	}
+	return conn
+}
+
+func main() {
+	authConn := grpcConn(getEnv("AUTH_SERVICE", "localhost:50051"))
 	defer authConn.Close()
 
-	fileConn, err := grpc.NewClient(getEnv("FILE_SERVICE", "localhost:50052"),
-		grpc.WithTransportCredentials(insecure.NewCredentials()))
-	if err != nil {
-		log.Fatalf("failed to connect to file service: %v", err)
-	}
+	fileConn := grpcConn(getEnv("FILE_SERVICE", "localhost:50052"))
 	defer fileConn.Close()
 
-	versionConn, err := grpc.NewClient(getEnv("VERSION_SERVICE", "localhost:50053"),
-		grpc.WithTransportCredentials(insecure.NewCredentials()))
-	if err != nil {
-		log.Fatalf("failed to connect to version service: %v", err)
-	}
+	versionConn := grpcConn(getEnv("VERSION_SERVICE", "localhost:50053"))
 	defer versionConn.Close()
 
-	teamConn, err := grpc.NewClient(getEnv("TEAM_SERVICE", "localhost:50055"),
-		grpc.WithTransportCredentials(insecure.NewCredentials()))
-	if err != nil {
-		log.Fatalf("failed to connect to team service: %v", err)
-	}
+	teamConn := grpcConn(getEnv("TEAM_SERVICE", "localhost:50055"))
 	defer teamConn.Close()
 
-	permConn, err := grpc.NewClient(getEnv("PERMISSION_SERVICE", "localhost:50056"),
-		grpc.WithTransportCredentials(insecure.NewCredentials()))
-	if err != nil {
-		log.Fatalf("failed to connect to permission service: %v", err)
-	}
+	permConn := grpcConn(getEnv("PERMISSION_SERVICE", "localhost:50056"))
 	defer permConn.Close()
 
-	conflictConn, err := grpc.NewClient(getEnv("CONFLICT_SERVICE", "localhost:50057"),
-		grpc.WithTransportCredentials(insecure.NewCredentials()))
-	if err != nil {
-		log.Fatalf("failed to connect to conflict service: %v", err)
-	}
+	conflictConn := grpcConn(getEnv("CONFLICT_SERVICE", "localhost:50057"))
 	defer conflictConn.Close()
 
 	gw := &Gateway{
@@ -64,7 +70,7 @@ func main() {
 		versionClient:    versionpb.NewVersionServiceClient(versionConn),
 		teamClient:       teampb.NewTeamServiceClient(teamConn),
 		permissionClient: permpb.NewPermissionServiceClient(permConn),
-		conflictClient:   conflictpb.NewConflictServiceClient(conflictConn), // ← ДОБАВЬ
+		conflictClient:   conflictpb.NewConflictServiceClient(conflictConn),
 	}
 
 	port := getEnv("PORT", "8080")

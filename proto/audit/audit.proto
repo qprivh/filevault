@@ -1,3 +1,4 @@
+// Audit Service — transactional audit log via outbox pattern.
 syntax = "proto3";
 
 package audit;
@@ -5,17 +6,21 @@ package audit;
 option go_package = "filevault/proto/audit";
 
 service AuditService {
+    // LogAction writes an audit event. Used internally by the outbox worker.
     rpc LogAction(LogActionRequest)                  returns (LogActionResponse);
+    // GetUserLogs retrieves audit log entries for a specific user.
     rpc GetUserLogs(GetUserLogsRequest)              returns (GetUserLogsResponse);
+    // GetResourceLogs retrieves audit log entries for a specific resource.
     rpc GetResourceLogs(GetResourceLogsRequest)      returns (GetResourceLogsResponse);
+    // QueryLogs allows advanced filtering by user, action, and resource.
     rpc QueryLogs(QueryLogsRequest)                  returns (QueryLogsResponse);
 }
 
 message LogActionRequest {
     string user_id     = 1;
-    string action      = 2;
+    string action      = 2;  // e.g. "upload_created", "revert", "permission_grant"
     string resource_id = 3;
-    string details     = 4;
+    string details     = 4;  // JSON with additional context
     string ip_address  = 5;
 }
 

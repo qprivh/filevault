@@ -36,12 +36,21 @@ func (m *mockAuthClient) ValidateToken(ctx context.Context, in *authpb.ValidateR
 }
 
 func (m *mockAuthClient) SearchUsers(ctx context.Context, in *authpb.SearchUsersRequest, opts ...grpc.CallOption) (*authpb.SearchUsersResponse, error) {
-	return &authpb.SearchUsersResponse{}, nil
+	return &authpb.SearchUsersResponse{
+		Users: []*authpb.UserInfo{
+			{Id: "user-1", Username: "alice", Email: "alice@test.com"},
+			{Id: "user-2", Username: "bob", Email: "bob@test.com"},
+		},
+	}, nil
 }
 
 // ===== File =====
 type mockFileClient struct {
 	notFound bool
+}
+
+func (m *mockFileClient) GetFileStream(ctx context.Context, in *filepb.GetFileRequest, opts ...grpc.CallOption) (grpc.ServerStreamingClient[filepb.FileChunk], error) {
+	return nil, status.Error(codes.Unimplemented, "mock not implemented")
 }
 
 func (m *mockFileClient) UploadFile(ctx context.Context, in *filepb.UploadRequest, opts ...grpc.CallOption) (*filepb.UploadResponse, error) {

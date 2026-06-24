@@ -5,6 +5,8 @@ import (
 	"crypto/sha256"
 	"database/sql"
 	"encoding/hex"
+	"filevault/internal/audit"
+	"filevault/internal/authz"
 	"os"
 	"path/filepath"
 	"testing"
@@ -13,6 +15,20 @@ import (
 
 	"github.com/DATA-DOG/go-sqlmock"
 )
+
+// newTestFileServer creates a fileServer backed by a mock DB and a real Store.
+// Tests inject sqlmock expectations directly, and the Store delegates to the same db.
+func newTestFileServer(db *sql.DB, storageRoot string, authzCheck *authz.Checker) *fileServer {
+	if authzCheck == nil {
+		authzCheck = authz.NewChecker(db)
+	}
+	return &fileServer{
+		store:       newStore(db, storageRoot, audit.NewClient(), authzCheck),
+		storageRoot: storageRoot,
+		audit:       audit.NewClient(),
+		authz:       authzCheck,
+	}
+}
 
 func expectUploadStart(mock sqlmock.Sqlmock) {
 	mock.ExpectBegin()
@@ -36,7 +52,7 @@ func TestUploadFile_EmptyContent(t *testing.T) {
 		WillReturnResult(sqlmock.NewResult(0, 1))
 	mock.ExpectCommit()
 
-	server := &fileServer{db: db, storageRoot: t.TempDir()}
+	server := newTestFileServer(db, t.TempDir(), nil)
 	resp, err := server.UploadFile(context.Background(), &pb.UploadRequest{
 		Filename: "empty.txt", Content: []byte{}, UserId: "user-1",
 	})
@@ -69,7 +85,7 @@ func TestUploadFile_LargeContent(t *testing.T) {
 		WillReturnResult(sqlmock.NewResult(0, 1))
 	mock.ExpectCommit()
 
-	server := &fileServer{db: db, storageRoot: t.TempDir()}
+	server := newTestFileServer(db, t.TempDir(), nil)
 	resp, err := server.UploadFile(context.Background(), &pb.UploadRequest{
 		Filename: "large.bin", Content: largeContent, UserId: "user-1",
 	})
@@ -95,11 +111,11 @@ func TestGetFile_Success(t *testing.T) {
 			AddRow("user-uuid", false))
 
 	// Main GetFile query
-	mock.ExpectQuery("SELECT f.name, fv.file_path, fv.version_num").
-		WillReturnRows(sqlmock.NewRows([]string{"name", "file_path", "version_num"}).
-			AddRow("stored.txt", filePath, 1))
+	mock.ExpectQuery("SELECT f.name, fv.file_path, fv.file_hash, fv.version_num").
+		WillReturnRows(sqlmock.NewRows([]string{"name", "file_path", "file_hash", "version_num"}).
+			AddRow("stored.txt", filePath, "7d594931e105664087bbb65fb6ba5358fdcb5636e4c8415583313d34a448144b", 1))
 
-	server := &fileServer{db: db, storageRoot: tmpDir}
+	server := newTestFileServer(db, tmpDir, authz.NewChecker(db))
 	resp, err := server.GetFile(context.Background(), &pb.GetFileRequest{
 		FileId: "file-uuid", UserId: "user-uuid",
 	})
@@ -113,9 +129,9 @@ func TestGetFile_Success(t *testing.T) {
 func TestGetFile_NotFound(t *testing.T) {
 	db, mock, _ := sqlmock.New()
 	defer db.Close()
-	mock.ExpectQuery("SELECT f.name, fv.file_path, fv.version_num").
+	mock.ExpectQuery("SELECT f.name, fv.file_path, fv.file_hash, fv.version_num").
 		WillReturnError(sql.ErrNoRows)
-	server := &fileServer{db: db, storageRoot: t.TempDir()}
+	server := newTestFileServer(db, t.TempDir(), nil)
 	_, err := server.GetFile(context.Background(), &pb.GetFileRequest{
 		FileId: "nonexistent", UserId: "user-uuid",
 	})
@@ -127,11 +143,20 @@ func TestGetFile_NotFound(t *testing.T) {
 func TestDeleteFile_Success(t *testing.T) {
 	db, mock, _ := sqlmock.New()
 	defer db.Close()
+
+	// authz: user is owner
+	mock.ExpectQuery(`SELECT owner_id, is_deleted FROM files WHERE id`).
+		WithArgs("file-uuid").
+		WillReturnRows(sqlmock.NewRows([]string{"owner_id", "is_deleted"}).AddRow("owner-uuid", false))
+
 	mock.ExpectBegin()
 	mock.ExpectExec("UPDATE files SET is_deleted").
 		WillReturnResult(sqlmock.NewResult(0, 1))
+	mock.ExpectExec("INSERT INTO audit_outbox").
+		WillReturnResult(sqlmock.NewResult(1, 1))
 	mock.ExpectCommit()
-	server := &fileServer{db: db, storageRoot: t.TempDir()}
+
+	server := newTestFileServer(db, t.TempDir(), nil)
 	resp, err := server.DeleteFile(context.Background(), &pb.DeleteFileRequest{
 		FileId: "file-uuid", UserId: "owner-uuid",
 	})
@@ -150,7 +175,7 @@ func TestDeleteFile_NotOwner(t *testing.T) {
 	mock.ExpectExec("UPDATE files SET is_deleted").
 		WillReturnResult(sqlmock.NewResult(0, 0))
 	mock.ExpectRollback()
-	server := &fileServer{db: db, storageRoot: t.TempDir()}
+	server := newTestFileServer(db, t.TempDir(), nil)
 	_, err := server.DeleteFile(context.Background(), &pb.DeleteFileRequest{
 		FileId: "file-uuid", UserId: "not-owner",
 	})
@@ -164,7 +189,7 @@ func TestListFiles_Empty(t *testing.T) {
 	defer db.Close()
 	mock.ExpectQuery("SELECT f.id, f.name, fv.version_num").
 		WillReturnRows(sqlmock.NewRows([]string{"id", "name", "version_num", "size_bytes", "owner_id"}))
-	server := &fileServer{db: db, storageRoot: t.TempDir()}
+	server := newTestFileServer(db, t.TempDir(), nil)
 	resp, _ := server.ListFiles(context.Background(), &pb.ListFilesRequest{UserId: "user-uuid"})
 	if len(resp.Files) != 0 {
 		t.Errorf("expected 0, got %d", len(resp.Files))
@@ -178,7 +203,7 @@ func TestListFiles_WithFiles(t *testing.T) {
 		WillReturnRows(sqlmock.NewRows([]string{"id", "name", "version_num", "size_bytes", "owner_id"}).
 			AddRow("f1", "doc.pdf", 1, 1024, "user-uuid").
 			AddRow("f2", "image.png", 2, 2048, "user-uuid"))
-	server := &fileServer{db: db, storageRoot: t.TempDir()}
+	server := newTestFileServer(db, t.TempDir(), nil)
 	resp, _ := server.ListFiles(context.Background(), &pb.ListFilesRequest{UserId: "user-uuid"})
 	if len(resp.Files) != 2 {
 		t.Errorf("expected 2, got %d", len(resp.Files))
@@ -208,7 +233,7 @@ func TestUploadFile_Case1_DuplicateRejected(t *testing.T) {
 			AddRow(2, realHash))
 	mock.ExpectCommit()
 
-	server := &fileServer{db: db, storageRoot: t.TempDir()}
+	server := newTestFileServer(db, t.TempDir(), nil)
 	resp, err := server.UploadFile(context.Background(), &pb.UploadRequest{
 		Filename: "doc.txt", Content: content, UserId: "user-1",
 	})
@@ -240,7 +265,7 @@ func TestUploadFile_Case2_NewVersion(t *testing.T) {
 		WillReturnResult(sqlmock.NewResult(0, 1))
 	mock.ExpectCommit()
 
-	server := &fileServer{db: db, storageRoot: t.TempDir()}
+	server := newTestFileServer(db, t.TempDir(), nil)
 	resp, err := server.UploadFile(context.Background(), &pb.UploadRequest{
 		Filename: "doc.txt", Content: []byte("new"), UserId: "user-1",
 	})
@@ -275,7 +300,7 @@ func TestUploadFile_Case3_ContentExists(t *testing.T) {
 		WillReturnResult(sqlmock.NewResult(0, 1))
 	mock.ExpectCommit()
 
-	server := &fileServer{db: db, storageRoot: t.TempDir()}
+	server := newTestFileServer(db, t.TempDir(), nil)
 	resp, err := server.UploadFile(context.Background(), &pb.UploadRequest{
 		Filename: "renamed.txt", Content: []byte("dup"), UserId: "user-1",
 	})
@@ -304,7 +329,7 @@ func TestUploadFile_Case4_Created(t *testing.T) {
 		WillReturnResult(sqlmock.NewResult(0, 1))
 	mock.ExpectCommit()
 
-	server := &fileServer{db: db, storageRoot: t.TempDir()}
+	server := newTestFileServer(db, t.TempDir(), nil)
 	resp, err := server.UploadFile(context.Background(), &pb.UploadRequest{
 		Filename: "brand_new.txt", Content: []byte("new"), UserId: "user-1",
 	})
@@ -335,7 +360,7 @@ func TestUploadFile_Conflict_BasedOnOutdated_NoConflictClient(t *testing.T) {
 		WillReturnResult(sqlmock.NewResult(0, 1))
 	mock.ExpectCommit()
 
-	server := &fileServer{db: db, storageRoot: t.TempDir(), conflict: nil}
+	server := newTestFileServer(db, t.TempDir(), nil)
 	resp, err := server.UploadFile(context.Background(), &pb.UploadRequest{
 		Filename: "doc.txt", Content: []byte("e"), UserId: "user-1", BasedOnVersion: 3,
 	})
@@ -366,7 +391,7 @@ func TestUploadFile_NoConflict_BasedOnCurrent(t *testing.T) {
 		WillReturnResult(sqlmock.NewResult(0, 1))
 	mock.ExpectCommit()
 
-	server := &fileServer{db: db, storageRoot: t.TempDir()}
+	server := newTestFileServer(db, t.TempDir(), nil)
 	resp, err := server.UploadFile(context.Background(), &pb.UploadRequest{
 		Filename: "doc.txt", Content: []byte("u"), UserId: "user-1", BasedOnVersion: 5,
 	})
@@ -401,7 +426,7 @@ func TestUploadFile_TeamMember_AdminCanUpload(t *testing.T) {
 		WillReturnResult(sqlmock.NewResult(0, 1))
 	mock.ExpectCommit()
 
-	server := &fileServer{db: db, storageRoot: t.TempDir()}
+	server := newTestFileServer(db, t.TempDir(), nil)
 	resp, err := server.UploadFile(context.Background(), &pb.UploadRequest{
 		Filename: "team_doc.txt", Content: []byte("c"), UserId: "user-1", TeamId: "team-1",
 	})
@@ -444,7 +469,7 @@ func TestUploadFile_DuplicateInTeam_CreatesLink(t *testing.T) {
 		WillReturnResult(sqlmock.NewResult(0, 1))
 	mock.ExpectCommit()
 
-	server := &fileServer{db: db, storageRoot: t.TempDir()}
+	server := newTestFileServer(db, t.TempDir(), nil)
 	resp, err := server.UploadFile(context.Background(), &pb.UploadRequest{
 		Filename: "Core.dll", Content: []byte("c"), UserId: "user-1", TeamId: "team-1",
 	})
@@ -464,7 +489,7 @@ func TestUploadFile_TeamMember_ViewerCannotUpload(t *testing.T) {
 		WithArgs("team-1", "viewer-user").
 		WillReturnRows(sqlmock.NewRows([]string{"role"}).AddRow("viewer"))
 
-	server := &fileServer{db: db, storageRoot: t.TempDir()}
+	server := newTestFileServer(db, t.TempDir(), nil)
 	_, err := server.UploadFile(context.Background(), &pb.UploadRequest{
 		Filename: "x.txt", Content: []byte("c"), UserId: "viewer-user", TeamId: "team-1",
 	})
@@ -481,7 +506,7 @@ func TestUploadFile_TeamMember_NonMember(t *testing.T) {
 		WithArgs("team-1", "intruder").
 		WillReturnError(sql.ErrNoRows)
 
-	server := &fileServer{db: db, storageRoot: t.TempDir()}
+	server := newTestFileServer(db, t.TempDir(), nil)
 	_, err := server.UploadFile(context.Background(), &pb.UploadRequest{
 		Filename: "x.txt", Content: []byte("c"), UserId: "intruder", TeamId: "team-1",
 	})
@@ -512,7 +537,7 @@ func TestUploadFile_SharedFile_UpdatesIfHasWritePermission(t *testing.T) {
 		WillReturnResult(sqlmock.NewResult(0, 1))
 	mock.ExpectCommit()
 
-	server := &fileServer{db: db, storageRoot: t.TempDir()}
+	server := newTestFileServer(db, t.TempDir(), nil)
 	resp, err := server.UploadFile(context.Background(), &pb.UploadRequest{
 		Filename: "doc.txt", Content: []byte("bob's edit"), UserId: "bob",
 	})
@@ -537,7 +562,7 @@ func TestListSharedFiles_Success(t *testing.T) {
 	mock.ExpectQuery("SELECT").
 		WithArgs("user-1").
 		WillReturnRows(rows)
-	server := &fileServer{db: db}
+	server := newTestFileServer(db, "", nil)
 	resp, _ := server.ListSharedFiles(context.Background(), &pb.ListSharedFilesRequest{UserId: "user-1"})
 	if len(resp.Files) != 1 {
 		t.Errorf("expected 1, got %d", len(resp.Files))
@@ -553,7 +578,7 @@ func TestListSharedFiles_Empty(t *testing.T) {
 			"file_id", "filename", "version", "size", "owner_id", "owner_name",
 			"can_read", "can_write", "can_delete", "can_share",
 		}))
-	server := &fileServer{db: db}
+	server := newTestFileServer(db, "", nil)
 	resp, _ := server.ListSharedFiles(context.Background(), &pb.ListSharedFilesRequest{UserId: "loner"})
 	if len(resp.Files) != 0 {
 		t.Errorf("expected 0, got %d", len(resp.Files))
@@ -572,7 +597,7 @@ func TestListFiles_Personal_ExcludesTeamFiles(t *testing.T) {
 		WillReturnRows(sqlmock.NewRows([]string{"id", "name", "version_num", "size_bytes", "owner_id"}).
 			AddRow("p1", "personal.txt", 1, 100, "user-1"))
 
-	server := &fileServer{db: db}
+	server := newTestFileServer(db, "", nil)
 	resp, err := server.ListFiles(context.Background(), &pb.ListFilesRequest{
 		UserId: "user-1",
 	})
@@ -598,7 +623,7 @@ func TestListFiles_TeamFiles_MemberCanList(t *testing.T) {
 			AddRow("tf1", "team_doc.txt", 1, 200, "alice").
 			AddRow("tf2", "report.pdf", 2, 500, "bob"))
 
-	server := &fileServer{db: db}
+	server := newTestFileServer(db, "", nil)
 	resp, err := server.ListFiles(context.Background(), &pb.ListFilesRequest{
 		UserId: "user-1",
 		TeamId: "team-1",
@@ -619,7 +644,7 @@ func TestListFiles_TeamFiles_NonMemberDenied(t *testing.T) {
 		WithArgs("team-1", "intruder").
 		WillReturnError(sql.ErrNoRows)
 
-	server := &fileServer{db: db}
+	server := newTestFileServer(db, "", nil)
 	_, err := server.ListFiles(context.Background(), &pb.ListFilesRequest{
 		UserId: "intruder",
 		TeamId: "team-1",
@@ -650,11 +675,11 @@ func TestGetFile_TeamMember_CanRead(t *testing.T) {
 		WillReturnRows(sqlmock.NewRows([]string{"role"}).AddRow("viewer"))
 
 	// Main GetFile query
-	mock.ExpectQuery("SELECT f.name, fv.file_path, fv.version_num").
-		WillReturnRows(sqlmock.NewRows([]string{"name", "file_path", "version_num"}).
-			AddRow("team_doc.txt", filePath, 1))
+	mock.ExpectQuery("SELECT f.name, fv.file_path, fv.file_hash, fv.version_num").
+		WillReturnRows(sqlmock.NewRows([]string{"name", "file_path", "file_hash", "version_num"}).
+			AddRow("team_doc.txt", filePath, "1d97e9456620d9f7b5c636f4933f987e843c1d88ce075e6e78f5f07a14b21087", 1))
 
-	server := &fileServer{db: db, storageRoot: tmpDir}
+	server := newTestFileServer(db, tmpDir, authz.NewChecker(db))
 	_, err := server.GetFile(context.Background(), &pb.GetFileRequest{
 		FileId: "file-uuid", UserId: "viewer-user",
 	})
@@ -682,7 +707,7 @@ func TestGetFile_NonMember_Denied(t *testing.T) {
 		WithArgs("file-uuid", "intruder").
 		WillReturnError(sql.ErrNoRows)
 
-	server := &fileServer{db: db}
+	server := newTestFileServer(db, "", nil)
 	_, err := server.GetFile(context.Background(), &pb.GetFileRequest{
 		FileId: "file-uuid", UserId: "intruder",
 	})
@@ -706,7 +731,7 @@ func TestGetFile_PersonalFile_NonOwner_Denied(t *testing.T) {
 		WithArgs("file-uuid", "bob").
 		WillReturnError(sql.ErrNoRows)
 
-	server := &fileServer{db: db}
+	server := newTestFileServer(db, "", nil)
 	_, err := server.GetFile(context.Background(), &pb.GetFileRequest{
 		FileId: "file-uuid", UserId: "bob",
 	})
@@ -714,3 +739,28 @@ func TestGetFile_PersonalFile_NonOwner_Denied(t *testing.T) {
 		t.Error("expected PermissionDenied for non-owner accessing personal file")
 	}
 }
+
+func TestUploadFile_WithFileId_NotFound(t *testing.T) {
+	db, mock, _ := sqlmock.New()
+	defer db.Close()
+
+	mock.ExpectQuery("SELECT owner_id, is_deleted FROM files WHERE id").
+		WithArgs("missing").
+		WillReturnRows(sqlmock.NewRows([]string{"owner_id", "is_deleted"}).
+			AddRow("alice", false))
+	mock.ExpectQuery("FROM team_file_links tfl").
+		WithArgs("missing", "bob").
+		WillReturnError(sql.ErrNoRows)
+	mock.ExpectQuery("SELECT can_read, can_write FROM permissions").
+		WithArgs("missing", "bob").
+		WillReturnError(sql.ErrNoRows)
+
+	server := newTestFileServer(db, t.TempDir(), authz.NewChecker(db))
+	_, err := server.UploadFile(context.Background(), &pb.UploadRequest{
+		FileId: "missing", Filename: "doc.txt", Content: []byte("x"), UserId: "bob",
+	})
+	if err == nil {
+		t.Fatal("expected error")
+	}
+}
+
