@@ -175,9 +175,12 @@ CREATE INDEX idx_fv_hash        ON file_versions(file_hash);
 CREATE INDEX idx_perm_user_id   ON permissions(user_id);
 CREATE INDEX idx_perm_resource  ON permissions(resource_id);
 
--- audit: фильтрация по юзеру и дате для отчётов
+-- audit: фильтрация по юзеру, дате и action для отчётов
 CREATE INDEX idx_audit_user_id  ON audit_logs(user_id);
 CREATE INDEX idx_audit_created  ON audit_logs(created_at DESC);
+CREATE INDEX idx_audit_action   ON audit_logs(action);
 
 -- files: быстрый поиск файлов команды
 CREATE INDEX idx_files_owner_id ON files(owner_id);
+-- files: поиск по имени для пользователя (включая owner_id для уникальности)
+CREATE INDEX idx_files_name_owner ON files(name, owner_id) WHERE is_deleted = false;

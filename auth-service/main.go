@@ -1,9 +1,10 @@
 package main
 
 import (
-	"log"
 	"filevault/internal/audit"
+	"filevault/internal/db"
 	"filevault/internal/tls"
+	"log"
 	"net"
 
 	pb "filevault/proto/auth"
@@ -45,4 +46,8 @@ func main() {
 	if err := grpcServer.Serve(lis); err != nil {
 		log.Fatalf("failed to serve: %v", err)
 	}
+}
+
+func getEnv(key, fallback string) string {
+	return db.GetEnv(key, fallback)
 }

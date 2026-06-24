@@ -1,6 +1,7 @@
 // ============ API WRAPPER ============
 
 const API_BASE = '';
+const DATE_LOCALE = 'ru-RU';
 
 function getToken() {
   return localStorage.getItem('fv_token') || '';
@@ -54,7 +55,7 @@ function formatDate(s) {
   if (!s) return '—';
   const d = new Date(s);
   if (isNaN(d)) return s;
-  return d.toLocaleString('ru-RU', {
+  return d.toLocaleString(DATE_LOCALE, {
     year: 'numeric', month: '2-digit', day: '2-digit',
     hour: '2-digit', minute: '2-digit'
   });

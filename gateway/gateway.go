@@ -25,7 +25,7 @@ type Gateway struct {
 	versionClient    versionpb.VersionServiceClient
 	teamClient       teampb.TeamServiceClient
 	permissionClient permpb.PermissionServiceClient
-	conflictClient   conflictpb.ConflictServiceClient // ← ДОБАВЬ
+	conflictClient   conflictpb.ConflictServiceClient 
 }
 
 func (gw *Gateway) setupRoutes() http.Handler {
@@ -158,7 +158,7 @@ func (gw *Gateway) handleUpload(w http.ResponseWriter, r *http.Request, userID s
 		}
 	}
 
-	resp, err := gw.fileClient.UploadFile(context.Background(), &filepb.UploadRequest{
+	resp, err := gw.fileClient.UploadFile(r.Context(), &filepb.UploadRequest{
 		Filename:       header.Filename,
 		Content:        content,
 		UserId:         userID,
@@ -389,7 +389,10 @@ func (gw *Gateway) handleRevert(w http.ResponseWriter, r *http.Request, fileID, 
 	var req struct {
 		VersionNum int32 `json:"version_num"`
 	}
-	json.NewDecoder(r.Body).Decode(&req)
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+			writeError(w, http.StatusBadRequest, "invalid JSON body")
+			return
+		}
 	resp, err := gw.versionClient.RevertToVersion(context.Background(), &versionpb.RevertRequest{
 		FileId:     fileID,
 		VersionNum: req.VersionNum,

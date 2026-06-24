@@ -45,6 +45,9 @@ jobs:
         run: go test ./... -race -count=1
         if: runner.os == 'linux'
 
+      - name: Frontend syntax check
+        run: node -c frontend/js/*.js
+
   lint:
     name: Lint
     runs-on: ubuntu-latest
@@ -90,5 +93,7 @@ jobs:
         with:
           context: .
           file: ${{ matrix.service }}/Dockerfile
+          # TODO: set push: true and configure docker/login-action
+          # with registry credentials for automatic image push.
           push: false
           tags: filevault/${{ matrix.service }}:${{ github.sha }}

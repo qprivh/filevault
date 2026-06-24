@@ -2,13 +2,14 @@ package main
 
 import (
 	"context"
+	"filevault/internal/db"
+	"filevault/internal/tls"
 	"log"
 	"net"
 	"os"
 	"os/signal"
 	"syscall"
 
-	"filevault/internal/tls"
 	pb "filevault/proto/audit"
 
 	"google.golang.org/grpc"
@@ -52,4 +53,8 @@ func main() {
 	if err := grpcServer.Serve(lis); err != nil {
 		log.Fatalf("failed to serve: %v", err)
 	}
+}
+
+func getEnv(key, fallback string) string {
+	return db.GetEnv(key, fallback)
 }
