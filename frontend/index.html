@@ -1,0 +1,319 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>FileVault</title>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&family=Syne:wght@400;600;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/diff2html@3.4.51/bundles/css/diff2html.min.css">
+<script src="https://cdn.jsdelivr.net/npm/diff@5.2.0/dist/diff.min.js" defer></script>
+<script src="https://cdn.jsdelivr.net/npm/diff2html@3.4.51/bundles/js/diff2html.min.js" defer></script>
+<link rel="stylesheet" href="/css/styles.css">
+<script src="/js/api.js" defer></script>
+<script src="/js/ui.js" defer></script>
+<script src="/js/auth.js" defer></script>
+<script src="/js/files.js" defer></script>
+<script src="/js/teams.js" defer></script>
+<script src="/js/permissions.js" defer></script>
+<script src="/js/conflicts.js" defer></script> 
+<script src="/js/file-details.js" defer></script>
+<script src="/js/app.js" defer></script>
+</head>
+<body>
+
+<!-- AUTH PAGE -->
+<div id="auth-page">
+  <div class="auth-box">
+    <div class="auth-logo">File<span>Vault</span></div>
+    <div class="auth-subtitle">// secure team file storage</div>
+    <div class="tab-switcher">
+      <button class="tab-btn active" onclick="switchTab('login')">Login</button>
+      <button class="tab-btn" onclick="switchTab('register')">Register</button>
+    </div>
+
+    <!-- Login Form -->
+    <div id="login-form">
+      <div class="form-group">
+        <label>Email</label>
+        <input type="email" id="login-email" placeholder="you@example.com" />
+      </div>
+      <div class="form-group">
+        <label>Password</label>
+        <input type="password" id="login-password" placeholder="••••••••" />
+      </div>
+      <button class="btn-primary" onclick="login()">Login →</button>
+      <div class="error-msg" id="login-error"></div>
+    </div>
+
+    <!-- Register Form -->
+    <div id="register-form" style="display:none">
+      <div class="form-group">
+        <label>Username</label>
+        <input type="text" id="reg-username" placeholder="yourname" />
+      </div>
+      <div class="form-group">
+        <label>Email</label>
+        <input type="email" id="reg-email" placeholder="you@example.com" />
+      </div>
+      <div class="form-group">
+        <label>Password</label>
+        <input type="password" id="reg-password" placeholder="••••••••" />
+      </div>
+      <button class="btn-primary" onclick="register()">Create account →</button>
+      <div class="error-msg" id="reg-error"></div>
+    </div>
+  </div>
+</div>
+
+<!-- MAIN APP -->
+<div id="app-page">
+  <div class="topbar">
+    <div class="topbar-logo">File<span>Vault</span></div>
+    <div class="topbar-right">
+      <div class="user-pill" id="user-email-display"></div>
+      <button class="btn-logout" onclick="logout()">Logout</button>
+    </div>
+  </div>
+  <div class="main-content">
+    <div class="sidebar">
+      <div class="sidebar-item active" onclick="showSection('files')">
+        <span class="sidebar-icon">📁</span> My Files
+      </div>
+      <div class="sidebar-item" onclick="showSection('upload')">
+        <span class="sidebar-icon">⬆️</span> Upload
+      </div>
+      <div class="sidebar-item" onclick="showSection('shared')">
+        <span class="sidebar-icon">🤝</span> Shared with me
+      </div>
+      <div class="sidebar-item" onclick="showSection('teams')">
+        <span class="sidebar-icon">👥</span> Teams
+      </div>
+
+      <div class="sidebar-item" onclick="showSection('conflicts')">
+        <span class="sidebar-icon">⚡</span> Conflicts
+      </div>
+    </div>
+    <div class="content-area">
+
+    <!-- ============ UPLOAD SECTION ============ -->
+    <div id="section-upload" style="display:none">
+    <div class="page-header">
+        <div class="page-title">Upload Files</div>
+    </div>
+    
+    <div class="upload-area" id="drop-zone" onclick="document.getElementById('file-input').click()">
+        <div class="upload-icon">📂</div>
+        <div class="upload-text"><strong>Click to browse</strong> or drag & drop files here</div>
+        <input type="file" id="file-input" multiple onchange="handleFileSelect(this)" />
+        <div style="margin-top:14px; pointer-events:none;">
+        <span class="upload-btn">Choose Files</span>
+        </div>
+    </div>
+    
+    <div id="selected-files-list" style="display:none;"></div>
+    
+    <div id="upload-actions" style="display:none; margin-top:20px; max-width:600px;">
+        <div style="font-family:var(--mono); font-size:12px; color:var(--muted); margin-bottom:10px;">
+          Max file size: <strong>100 MB</strong>
+        </div>
+        <input class="comment-input" id="upload-comment" placeholder="Add a comment for all files (optional)..." />
+        <button class="btn-primary" style="margin-top:14px; width:auto; min-width:200px; padding:14px 32px;" id="upload-submit-btn" onclick="uploadAllFiles()">
+        Upload →
+        </button>
+        <div id="upload-progress-container" style="display:none; margin-top:16px;">
+          <div style="font-family:var(--mono); font-size:12px; color:var(--muted); margin-bottom:6px;" id="upload-progress-label">Uploading...</div>
+          <div style="background:var(--surface2); border-radius:8px; height:8px; overflow:hidden;">
+            <div id="upload-progress-bar" style="background:var(--accent); height:100%; width:0%; border-radius:8px; transition: width 0.3s;"></div>
+          </div>
+        </div>
+    </div>
+    </div>
+
+    <!-- ============ FILES SECTION ============ -->
+    <div id="section-files">
+    <div class="page-header">
+        <div class="page-title">My Files <span id="files-count"></span></div>
+        <button class="upload-btn" onclick="showSection('upload')">+ Upload</button>
+    </div>
+    <div class="files-grid" id="files-grid"></div>
+    <div class="empty-state" id="empty-state" style="display:none">
+        <div class="big">📭</div>
+        <p>No files yet. Upload your first file!</p>
+    </div>
+    </div>
+
+    <!-- ============ SHARED SECTION ============ -->
+    <div id="section-shared" style="display:none">
+      <div class="page-header">
+        <div class="page-title">Shared with me <span id="shared-count"></span></div>
+      </div>
+      <div class="files-grid" id="shared-grid"></div>
+      <div class="empty-state" id="shared-empty" style="display:none">
+        <div class="big">🤝</div>
+        <p>No files shared with you yet.</p>
+      </div>
+    </div>
+
+    <!-- ============ TEAMS SECTION ============ -->
+    <div id="section-teams" style="display:none">
+      <div class="page-header">
+        <div class="page-title">My Teams <span id="teams-count"></span></div>
+        <button class="upload-btn" onclick="openCreateTeamModal()">+ New Team</button>
+      </div>
+      <div class="files-grid" id="teams-grid"></div>
+      <div class="empty-state" id="teams-empty" style="display:none">
+        <div class="big">👥</div>
+        <p>No teams yet. Create your first team!</p>
+      </div>
+    </div>
+
+    <!-- ============ TEAM VIEW SECTION ============ -->
+    <div id="section-team-view" style="display:none">
+      <div class="team-view-header">
+        <button class="back-btn" onclick="showSection('teams')">← Back to Teams</button>
+        <div class="team-view-title">
+          <div class="team-name" id="team-view-name"></div>
+          <div class="team-desc" id="team-view-desc"></div>
+        </div>
+      </div>
+
+      <div class="team-tabs">
+        <button class="team-tab active" id="team-tab-files" onclick="switchTeamTab('files')">📁 Files</button>
+        <button class="team-tab" id="team-tab-settings" onclick="switchTeamTab('settings')">⚙️ Settings</button>
+      </div>
+
+      <!-- Files tab -->
+      <div id="team-view-files">
+        <div class="page-header" style="margin-top:16px;">
+          <div></div>
+          <button class="upload-btn" onclick="uploadToCurrentTeam()">+ Upload to Team</button>
+        </div>
+        <div class="files-grid" id="team-files-grid"></div>
+        <div class="empty-state" id="team-files-empty" style="display:none">
+          <div class="big">📭</div>
+          <p>No files in this team yet.</p>
+        </div>
+      </div>
+
+      <!-- Settings tab -->
+      <div id="team-view-settings" style="display:none">
+        <div class="settings-block">
+          <div class="settings-block-title">Members <span id="team-members-count"></span></div>
+          <div id="team-members-list"></div>
+        </div>
+
+        <div class="settings-block">
+          <div class="settings-block-title">Add Member</div>
+          <div class="form-group" style="position:relative;">
+            <label>Search by email or username</label>
+            <input type="text" id="user-search-input" placeholder="alice or alice@..." autocomplete="off" oninput="searchUsers(this.value)" />
+            <div id="user-search-results" style="display:none;position:absolute;top:100%;left:0;right:0;background:var(--surface2);border:1px solid var(--border);border-radius:8px;max-height:200px;overflow-y:auto;z-index:10;margin-top:4px;"></div>
+            <input type="hidden" id="add-member-id" />
+          </div>
+          <div class="form-group">
+            <label>Role</label>
+            <select id="add-member-role" style="width:100%;background:var(--bg);border:1px solid var(--border);color:var(--text);padding:12px 14px;border-radius:8px;font-family:var(--mono);font-size:14px;">
+              <option value="viewer">viewer</option>
+              <option value="editor">editor</option>
+              <option value="admin">admin</option>
+            </select>
+          </div>
+          <button class="btn-primary" onclick="submitAddMember()" style="width:auto; min-width:160px;">Add Member</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- ============ CONFLICTS SECTION ============ -->
+    <div id="section-conflicts" style="display:none">
+      <div class="page-header">
+        <div class="page-title">Conflicts <span id="conflicts-count"></span></div>
+      </div>
+      <div class="files-grid" id="conflicts-grid"></div>
+      <div class="empty-state" id="conflicts-empty" style="display:none">
+        <div class="big">✨</div>
+        <p>No conflicts! Everything is in sync.</p>
+      </div>
+    </div>
+
+
+    </div>
+  </div>
+</div>
+
+<!-- History / Upload Report Modal -->
+<div class="modal-overlay" id="history-modal">
+  <div class="modal">
+    <button class="modal-close" onclick="closeModal()">✕</button>
+    <div class="modal-title" id="modal-file-name">Version History</div>
+    <div id="history-list"></div>
+  </div>
+</div>
+
+<!-- File Details Modal -->
+<div class="modal-overlay" id="filedetails-modal">
+  <div class="modal" style="width:700px; max-width:90vw;">
+    <button class="modal-close" onclick="closeFileDetailsModal()">✕</button>
+
+    <div class="filedetails-header">
+      <div class="filedetails-icon" id="fd-icon">📄</div>
+      <div style="flex:1; min-width:0;">
+        <div class="modal-title" id="fd-filename" style="margin-bottom:4px;">filename</div>
+        <div class="filedetails-meta" id="fd-meta"></div>
+      </div>
+    </div>
+
+    <div class="team-tabs" style="margin-top:18px;">
+      <button class="team-tab active" id="fd-tab-overview"  onclick="switchFileDetailsTab('overview')">📋 Overview</button>
+      <button class="team-tab"        id="fd-tab-history"   onclick="switchFileDetailsTab('history')">🕒 History</button>
+      <button class="team-tab"        id="fd-tab-sharing"   onclick="switchFileDetailsTab('sharing')">🔗 Sharing</button>
+    </div>
+
+    <div id="fd-overview" style="margin-top:18px;"></div>
+    <div id="fd-history"  style="display:none; margin-top:18px;"></div>
+    <div id="fd-sharing"  style="display:none; margin-top:18px;"></div>
+  </div>
+</div>
+
+<!-- Team Modal -->
+<div class="modal-overlay" id="team-modal">
+  <div class="modal">
+    <button class="modal-close" onclick="closeTeamModal()">✕</button>
+    <div class="modal-title" id="team-modal-title">New Team</div>
+    <div id="team-modal-body"></div>
+  </div>
+</div>
+
+<!-- Conflict Modal -->
+<div class="modal-overlay" id="conflict-modal">
+  <div class="modal" style="width:920px; max-width:95vw;">
+    <button class="modal-close" onclick="closeConflictModal()">✕</button>
+    <div class="modal-title">Resolve Conflict</div>
+    <div id="conflict-modal-body"></div>
+  </div>
+</div>
+
+<!-- Share File Modal -->
+<div class="modal-overlay" id="share-modal">
+  <div class="modal">
+    <button class="modal-close" onclick="closeShareModal()">✕</button>
+    <div class="modal-title">Share File</div>
+    <div id="share-modal-body"></div>
+  </div>
+</div>
+
+<!-- Confirm Modal -->
+<div class="modal-overlay" id="confirm-modal">
+  <div class="modal" style="width:400px;">
+    <div class="modal-title" id="confirm-title">Confirm</div>
+    <div id="confirm-body" style="margin:16px 0; color:var(--muted); font-size:14px;"></div>
+    <div style="display:flex; gap:10px; justify-content:flex-end;">
+      <button class="btn-secondary" id="confirm-cancel" style="padding:10px 20px;">Cancel</button>
+      <button class="btn-primary danger" id="confirm-ok" style="padding:10px 20px;">Delete</button>
+    </div>
+  </div>
+</div>
+
+<!-- Toast -->
+<div class="toast" id="toast"></div>
+</body>
+</html>

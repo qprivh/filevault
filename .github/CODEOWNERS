@@ -1,0 +1,24 @@
+# FileVault CODEOWNERS
+# Each line is a file pattern followed by one or more owners.
+
+# Default owners for everything
+* @NurlyKamenov
+
+# gRPC contracts
+/proto/ @NurlyKamenov
+
+# Backend services
+/*-service/ @NurlyKamenov
+/gateway/ @NurlyKamenov
+/internal/ @NurlyKamenov
+
+# Frontend
+/frontend/ @NurlyKamenov
+
+# Infrastructure
+/docker-compose*.yml @NurlyKamenov
+/k8s/ @NurlyKamenov
+
+# Documentation
+/docs/ @NurlyKamenov
+/*.md @NurlyKamenov

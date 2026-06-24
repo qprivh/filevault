@@ -1,0 +1,110 @@
+// Team Service — team CRUD and member management with role-based access.
+syntax = "proto3";
+
+package team;
+
+option go_package = "filevault/proto/team";
+
+service TeamService {
+    // CreateTeam creates a new team; the creator is added as admin.
+    rpc CreateTeam(CreateTeamRequest)             returns (CreateTeamResponse);
+    // GetTeam returns team details (member access required).
+    rpc GetTeam(GetTeamRequest)                   returns (GetTeamResponse);
+    // AddMember adds a user to a team with the specified role (admin only).
+    rpc AddMember(AddMemberRequest)               returns (AddMemberResponse);
+    // RemoveMember removes a user from a team (admin only).
+    rpc RemoveMember(RemoveMemberRequest)         returns (RemoveMemberResponse);
+    // UpdateMemberRole changes a member's role (admin only).
+    rpc UpdateMemberRole(UpdateMemberRoleRequest) returns (UpdateMemberRoleResponse);
+    // ListTeamMembers lists all members of a team (member access required).
+    rpc ListTeamMembers(ListTeamMembersRequest)   returns (ListTeamMembersResponse);
+    // ListUserTeams lists all teams the user belongs to.
+    rpc ListUserTeams(ListUserTeamsRequest)       returns (ListUserTeamsResponse);
+}
+
+message Team {
+    string id          = 1;
+    string name        = 2;
+    string description = 3;
+    string created_by  = 4;
+    string created_at  = 5;
+}
+
+message TeamMember {
+    string user_id   = 1;
+    string username  = 2;
+    string email     = 3;
+    string role      = 4;  // admin | editor | viewer
+    string joined_at = 5;
+}
+
+message CreateTeamRequest {
+    string name        = 1;
+    string description = 2;
+    string user_id     = 3;  // creator, auto-assigned as admin
+}
+
+message CreateTeamResponse {
+    Team team = 1;
+}
+
+message GetTeamRequest {
+    string team_id = 1;
+    string user_id = 2;  // for access check
+}
+
+message GetTeamResponse {
+    Team team = 1;
+}
+
+message AddMemberRequest {
+    string team_id   = 1;
+    string user_id   = 2;  // requester (must be admin)
+    string member_id = 3;  // user to add
+    string role      = 4;  // admin | editor | viewer
+}
+
+message AddMemberResponse {
+    bool   success = 1;
+    string message = 2;
+}
+
+message RemoveMemberRequest {
+    string team_id   = 1;
+    string user_id   = 2;  // requester (admin)
+    string member_id = 3;  // user to remove
+}
+
+message RemoveMemberResponse {
+    bool   success = 1;
+    string message = 2;
+}
+
+message UpdateMemberRoleRequest {
+    string team_id   = 1;
+    string user_id   = 2;  // requester (admin)
+    string member_id = 3;  // target user
+    string new_role  = 4;
+}
+
+message UpdateMemberRoleResponse {
+    bool   success = 1;
+    string message = 2;
+}
+
+message ListTeamMembersRequest {
+    string team_id = 1;
+    string user_id = 2;  // for access check
+}
+
+message ListTeamMembersResponse {
+    repeated TeamMember members = 1;
+}
+
+message ListUserTeamsRequest {
+    string user_id = 1;
+}
+
+message ListUserTeamsResponse {
+    repeated Team teams = 1;
+}

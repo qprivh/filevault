@@ -1,0 +1,56 @@
+// Version Service — file version history, revert, content comparison.
+syntax = "proto3";
+
+package version;
+
+option go_package = "filevault/proto/version";
+
+service VersionService {
+    // GetHistory returns all versions of a file, newest first (read access required).
+    rpc GetHistory(GetHistoryRequest)   returns (GetHistoryResponse);
+    // RevertToVersion creates a new version as a copy of a previous one (write access required).
+    rpc RevertToVersion(RevertRequest)  returns (RevertResponse);
+    // CompareVersions returns a line-based diff between any two versions (read access required).
+    rpc CompareVersions(CompareRequest) returns (CompareResponse);
+}
+
+message GetHistoryRequest {
+    string file_id = 1;
+    string user_id = 2;
+}
+
+message VersionInfo {
+    string version_id    = 1;
+    int32  version_num   = 2;
+    string uploaded_by   = 3;  // user UUID
+    string comment       = 4;
+    int64  size          = 5;  // bytes
+    string created_at    = 6;
+    string uploader_email = 7;
+}
+
+message GetHistoryResponse {
+    repeated VersionInfo versions = 1;
+}
+
+message RevertRequest {
+    string file_id     = 1;
+    int32  version_num = 2;  // which version to restore
+    string user_id     = 3;
+}
+
+message RevertResponse {
+    bool   success      = 1;
+    int32  new_version  = 2;
+}
+
+message CompareRequest {
+    string file_id   = 1;
+    int32  version_a = 2;
+    int32  version_b = 3;
+    string user_id   = 4;
+}
+
+message CompareResponse {
+    string diff = 1;  // unified diff text
+}

@@ -1,0 +1,179 @@
+x-tls-env: &tls-env
+  TLS_ENABLED: "${TLS_ENABLED:-false}"
+
+x-service-base: &service-base
+  restart: on-failure
+  depends_on:
+    postgres:
+      condition: service_healthy
+
+services:
+
+  postgres:
+    build:
+      context: .
+      dockerfile: docs/Dockerfile.postgres
+    container_name: filevault-db
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: filevault
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 3s
+      timeout: 5s
+      retries: 10
+
+  auth-service:
+    build:
+      context: .
+      dockerfile: auth-service/Dockerfile
+    container_name: filevault-auth
+    environment:
+      <<: *tls-env
+      DB_HOST: postgres
+      DB_PORT: 5432
+      DB_USER: postgres
+      DB_PASSWORD: postgres
+      DB_NAME: filevault
+      JWT_SECRET: "${JWT_SECRET:?JWT_SECRET is required}"
+      GRPC_PORT: 50051
+    <<: *service-base
+  file-service:
+    build:
+      context: .
+      dockerfile: file-service/Dockerfile
+    container_name: filevault-files
+    environment:
+      <<: *tls-env
+      DB_HOST: postgres
+      DB_PORT: 5432
+      DB_USER: postgres
+      DB_PASSWORD: postgres
+      DB_NAME: filevault
+      GRPC_PORT: 50052
+      STORAGE_ROOT: /app/storage
+      CONFLICT_SERVICE: filevault-conflicts:50057
+    volumes:
+      - files_storage:/app/storage
+    depends_on:
+      postgres:
+        condition: service_healthy
+      audit-service:
+        condition: service_started
+      conflict-service:
+        condition: service_started
+    restart: on-failure
+  version-service:
+    build:
+      context: .
+      dockerfile: version-service/Dockerfile
+    container_name: filevault-versions
+    environment:
+      <<: *tls-env
+      DB_HOST: postgres
+      DB_PORT: 5432
+      DB_USER: postgres
+      DB_PASSWORD: postgres
+      DB_NAME: filevault
+      GRPC_PORT: 50053
+    <<: *service-base
+  gateway:
+    build:
+      context: .
+      dockerfile: gateway/Dockerfile
+    container_name: filevault-gateway
+    environment:
+      <<: *tls-env
+      AUTH_SERVICE: filevault-auth:50051
+      FILE_SERVICE: filevault-files:50052
+      VERSION_SERVICE: filevault-versions:50053
+      TEAM_SERVICE: filevault-teams:50055
+      PERMISSION_SERVICE: filevault-permissions:50056
+      CONFLICT_SERVICE: filevault-conflicts:50057
+      PORT: 8080
+    ports:
+      - "8080:8080"
+    depends_on:
+      - postgres
+      - auth-service
+      - file-service
+      - version-service
+      - team-service
+      - permission-service
+      - conflict-service
+    restart: on-failure
+  nginx:
+    build:
+      context: .
+      dockerfile: nginx/Dockerfile
+    container_name: filevault-nginx
+    ports:
+      - "443:443"
+      - "80:80"
+    depends_on:
+      - gateway
+  audit-service:
+    build:
+      context: .
+      dockerfile: audit-service/Dockerfile
+    container_name: filevault-audit
+    environment:
+      <<: *tls-env
+      DB_HOST: postgres
+      DB_PORT: 5432
+      DB_USER: postgres
+      DB_PASSWORD: postgres
+      DB_NAME: filevault
+      GRPC_PORT: 50054
+    <<: *service-base
+  team-service:
+    build:
+      context: .
+      dockerfile: team-service/Dockerfile
+    container_name: filevault-teams
+    environment:
+      <<: *tls-env
+      DB_HOST: postgres
+      DB_PORT: 5432
+      DB_USER: postgres
+      DB_PASSWORD: postgres
+      DB_NAME: filevault
+      GRPC_PORT: 50055
+    <<: *service-base
+  permission-service:
+    build:
+      context: .
+      dockerfile: permission-service/Dockerfile
+    container_name: filevault-permissions
+    environment:
+      <<: *tls-env
+      DB_HOST: postgres
+      DB_PORT: 5432
+      DB_USER: postgres
+      DB_PASSWORD: postgres
+      DB_NAME: filevault
+      GRPC_PORT: 50056
+    <<: *service-base
+  conflict-service:
+    build:
+      context: .
+      dockerfile: conflict-service/Dockerfile
+    container_name: filevault-conflicts
+    environment:
+      <<: *tls-env
+      DB_HOST: postgres
+      DB_PORT: 5432
+      DB_USER: postgres
+      DB_PASSWORD: postgres
+      DB_NAME: filevault
+      GRPC_PORT: 50057
+    <<: *service-base
+
+volumes:
+  postgres_data:
+  files_storage:

@@ -1,0 +1,555 @@
+# --- auth-service ---
+apiVersion: v1
+kind: Service
+metadata:
+  name: filevault-auth
+  namespace: filevault
+spec:
+  ports:
+    - port: 50051
+  selector:
+    app: filevault-auth
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: filevault-auth
+  namespace: filevault
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: filevault-auth
+  template:
+    metadata:
+      labels:
+        app: filevault-auth
+    spec:
+      containers:
+        - name: auth
+          image: filevault-auth:latest
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 50051
+          env:
+            - name: GRPC_PORT
+              value: "50051"
+            - name: DB_HOST
+              valueFrom:
+                configMapKeyRef:
+                  name: filevault-config
+                  key: DB_HOST
+            - name: DB_PORT
+              valueFrom:
+                configMapKeyRef:
+                  name: filevault-config
+                  key: DB_PORT
+            - name: DB_USER
+              valueFrom:
+                configMapKeyRef:
+                  name: filevault-config
+                  key: DB_USER
+            - name: DB_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: filevault-secrets
+                  key: DB_PASSWORD
+            - name: DB_NAME
+              valueFrom:
+                configMapKeyRef:
+                  name: filevault-config
+                  key: DB_NAME
+            - name: JWT_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: filevault-secrets
+                  key: JWT_SECRET
+            - name: TLS_ENABLED
+              valueFrom:
+                configMapKeyRef:
+                  name: filevault-config
+                  key: TLS_ENABLED
+
+---
+# --- file-service ---
+apiVersion: v1
+kind: Service
+metadata:
+  name: filevault-files
+  namespace: filevault
+spec:
+  ports:
+    - port: 50052
+  selector:
+    app: filevault-files
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: filevault-files
+  namespace: filevault
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: filevault-files
+  template:
+    metadata:
+      labels:
+        app: filevault-files
+    spec:
+      containers:
+        - name: files
+          image: filevault-file-service:latest
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 50052
+          env:
+            - name: GRPC_PORT
+              value: "50052"
+            - name: DB_HOST
+              valueFrom:
+                configMapKeyRef:
+                  name: filevault-config
+                  key: DB_HOST
+            - name: DB_PORT
+              valueFrom:
+                configMapKeyRef:
+                  name: filevault-config
+                  key: DB_PORT
+            - name: DB_USER
+              valueFrom:
+                configMapKeyRef:
+                  name: filevault-config
+                  key: DB_USER
+            - name: DB_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: filevault-secrets
+                  key: DB_PASSWORD
+            - name: DB_NAME
+              valueFrom:
+                configMapKeyRef:
+                  name: filevault-config
+                  key: DB_NAME
+            - name: CONFLICT_SERVICE
+              value: "filevault-conflicts:50057"
+            - name: STORAGE_ROOT
+              valueFrom:
+                configMapKeyRef:
+                  name: filevault-config
+                  key: STORAGE_ROOT
+            - name: TLS_ENABLED
+              valueFrom:
+                configMapKeyRef:
+                  name: filevault-config
+                  key: TLS_ENABLED
+          volumeMounts:
+            - name: files-storage
+              mountPath: /app/storage
+
+      volumes:
+        - name: files-storage
+          emptyDir: {}
+
+---
+# --- version-service ---
+apiVersion: v1
+kind: Service
+metadata:
+  name: filevault-versions
+  namespace: filevault
+spec:
+  ports:
+    - port: 50053
+  selector:
+    app: filevault-versions
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: filevault-versions
+  namespace: filevault
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: filevault-versions
+  template:
+    metadata:
+      labels:
+        app: filevault-versions
+    spec:
+      containers:
+        - name: versions
+          image: filevault-version-service:latest
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 50053
+          env:
+            - name: GRPC_PORT
+              value: "50053"
+            - name: DB_HOST
+              valueFrom:
+                configMapKeyRef:
+                  name: filevault-config
+                  key: DB_HOST
+            - name: DB_PORT
+              valueFrom:
+                configMapKeyRef:
+                  name: filevault-config
+                  key: DB_PORT
+            - name: DB_USER
+              valueFrom:
+                configMapKeyRef:
+                  name: filevault-config
+                  key: DB_USER
+            - name: DB_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: filevault-secrets
+                  key: DB_PASSWORD
+            - name: DB_NAME
+              valueFrom:
+                configMapKeyRef:
+                  name: filevault-config
+                  key: DB_NAME
+            - name: TLS_ENABLED
+              valueFrom:
+                configMapKeyRef:
+                  name: filevault-config
+                  key: TLS_ENABLED
+
+---
+# --- audit-service ---
+apiVersion: v1
+kind: Service
+metadata:
+  name: filevault-audit
+  namespace: filevault
+spec:
+  ports:
+    - port: 50054
+  selector:
+    app: filevault-audit
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: filevault-audit
+  namespace: filevault
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: filevault-audit
+  template:
+    metadata:
+      labels:
+        app: filevault-audit
+    spec:
+      containers:
+        - name: audit
+          image: filevault-audit-service:latest
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 50054
+          env:
+            - name: GRPC_PORT
+              value: "50054"
+            - name: DB_HOST
+              valueFrom:
+                configMapKeyRef:
+                  name: filevault-config
+                  key: DB_HOST
+            - name: DB_PORT
+              valueFrom:
+                configMapKeyRef:
+                  name: filevault-config
+                  key: DB_PORT
+            - name: DB_USER
+              valueFrom:
+                configMapKeyRef:
+                  name: filevault-config
+                  key: DB_USER
+            - name: DB_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: filevault-secrets
+                  key: DB_PASSWORD
+            - name: DB_NAME
+              valueFrom:
+                configMapKeyRef:
+                  name: filevault-config
+                  key: DB_NAME
+            - name: TLS_ENABLED
+              valueFrom:
+                configMapKeyRef:
+                  name: filevault-config
+                  key: TLS_ENABLED
+
+---
+# --- team-service ---
+apiVersion: v1
+kind: Service
+metadata:
+  name: filevault-teams
+  namespace: filevault
+spec:
+  ports:
+    - port: 50055
+  selector:
+    app: filevault-teams
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: filevault-teams
+  namespace: filevault
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: filevault-teams
+  template:
+    metadata:
+      labels:
+        app: filevault-teams
+    spec:
+      containers:
+        - name: teams
+          image: filevault-team-service:latest
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 50055
+          env:
+            - name: GRPC_PORT
+              value: "50055"
+            - name: DB_HOST
+              valueFrom:
+                configMapKeyRef:
+                  name: filevault-config
+                  key: DB_HOST
+            - name: DB_PORT
+              valueFrom:
+                configMapKeyRef:
+                  name: filevault-config
+                  key: DB_PORT
+            - name: DB_USER
+              valueFrom:
+                configMapKeyRef:
+                  name: filevault-config
+                  key: DB_USER
+            - name: DB_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: filevault-secrets
+                  key: DB_PASSWORD
+            - name: DB_NAME
+              valueFrom:
+                configMapKeyRef:
+                  name: filevault-config
+                  key: DB_NAME
+            - name: TLS_ENABLED
+              valueFrom:
+                configMapKeyRef:
+                  name: filevault-config
+                  key: TLS_ENABLED
+
+---
+# --- permission-service ---
+apiVersion: v1
+kind: Service
+metadata:
+  name: filevault-permissions
+  namespace: filevault
+spec:
+  ports:
+    - port: 50056
+  selector:
+    app: filevault-permissions
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: filevault-permissions
+  namespace: filevault
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: filevault-permissions
+  template:
+    metadata:
+      labels:
+        app: filevault-permissions
+    spec:
+      containers:
+        - name: permissions
+          image: filevault-permission-service:latest
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 50056
+          env:
+            - name: GRPC_PORT
+              value: "50056"
+            - name: DB_HOST
+              valueFrom:
+                configMapKeyRef:
+                  name: filevault-config
+                  key: DB_HOST
+            - name: DB_PORT
+              valueFrom:
+                configMapKeyRef:
+                  name: filevault-config
+                  key: DB_PORT
+            - name: DB_USER
+              valueFrom:
+                configMapKeyRef:
+                  name: filevault-config
+                  key: DB_USER
+            - name: DB_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: filevault-secrets
+                  key: DB_PASSWORD
+            - name: DB_NAME
+              valueFrom:
+                configMapKeyRef:
+                  name: filevault-config
+                  key: DB_NAME
+            - name: TLS_ENABLED
+              valueFrom:
+                configMapKeyRef:
+                  name: filevault-config
+                  key: TLS_ENABLED
+
+---
+# --- conflict-service ---
+apiVersion: v1
+kind: Service
+metadata:
+  name: filevault-conflicts
+  namespace: filevault
+spec:
+  ports:
+    - port: 50057
+  selector:
+    app: filevault-conflicts
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: filevault-conflicts
+  namespace: filevault
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: filevault-conflicts
+  template:
+    metadata:
+      labels:
+        app: filevault-conflicts
+    spec:
+      containers:
+        - name: conflicts
+          image: filevault-conflict-service:latest
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 50057
+          env:
+            - name: GRPC_PORT
+              value: "50057"
+            - name: DB_HOST
+              valueFrom:
+                configMapKeyRef:
+                  name: filevault-config
+                  key: DB_HOST
+            - name: DB_PORT
+              valueFrom:
+                configMapKeyRef:
+                  name: filevault-config
+                  key: DB_PORT
+            - name: DB_USER
+              valueFrom:
+                configMapKeyRef:
+                  name: filevault-config
+                  key: DB_USER
+            - name: DB_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: filevault-secrets
+                  key: DB_PASSWORD
+            - name: DB_NAME
+              valueFrom:
+                configMapKeyRef:
+                  name: filevault-config
+                  key: DB_NAME
+            - name: TLS_ENABLED
+              valueFrom:
+                configMapKeyRef:
+                  name: filevault-config
+                  key: TLS_ENABLED
+
+---
+# --- gateway ---
+apiVersion: v1
+kind: Service
+metadata:
+  name: filevault-gateway
+  namespace: filevault
+spec:
+  ports:
+    - port: 8080
+  selector:
+    app: filevault-gateway
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: filevault-gateway
+  namespace: filevault
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: filevault-gateway
+  template:
+    metadata:
+      labels:
+        app: filevault-gateway
+    spec:
+      containers:
+        - name: gateway
+          image: filevault-gateway:latest
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 8080
+          env:
+            - name: PORT
+              value: "8080"
+            - name: AUTH_SERVICE
+              value: "filevault-auth:50051"
+            - name: FILE_SERVICE
+              value: "filevault-files:50052"
+            - name: VERSION_SERVICE
+              value: "filevault-versions:50053"
+            - name: TEAM_SERVICE
+              value: "filevault-teams:50055"
+            - name: PERMISSION_SERVICE
+              value: "filevault-permissions:50056"
+            - name: CONFLICT_SERVICE
+              value: "filevault-conflicts:50057"
+            - name: TLS_ENABLED
+              valueFrom:
+                configMapKeyRef:
+                  name: filevault-config
+                  key: TLS_ENABLED
+            httpGet:
+              path: /api/v1/auth/login
+
+              httpHeaders:
+                - name: Content-Type
+                  value: application/json
+

@@ -1,0 +1,21 @@
+# Development override: re-exposes internal gRPC service ports on host.
+# Also mounts frontend as volume — no nginx rebuild needed for JS/HTML/CSS changes.
+# Usage: docker-compose -f docker-compose.yml -f docker-compose.dev.yml up -d
+
+services:
+  auth-service:
+    ports: ["50051:50051"]
+  file-service:
+    ports: ["50052:50052"]
+  version-service:
+    ports: ["50053:50053"]
+  audit-service:
+    ports: ["50054:50054"]
+  team-service:
+    ports: ["50055:50055"]
+  permission-service:
+    ports: ["50056:50056"]
+  conflict-service:
+    ports: ["50057:50057"]
+  # nginx mount disabled on Windows Docker Desktop.
+  # After frontend changes run: docker-compose up -d --build nginx
