@@ -340,6 +340,76 @@ This project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ---
 
+## Design decisions
+
+### File storage: on disk, not as BYTEA in the database
+
+The task brief mentions storing file content "in binary format in the SQL
+database". We **deliberately chose a different approach**: file **content** is
+stored on disk (`STORAGE_ROOT`), while the database holds only **metadata** —
+name, size, version, owner and a SHA-256 hash ([file-service/store.go](file-service/store.go), `file_versions` table).
+
+This is the industry-standard pattern (used by Dropbox, S3, Git LFS) and is
+explicitly recommended by the PostgreSQL community for large binary objects.
+Reasons:
+
+- **The database stays small** — only lightweight metadata, not gigabytes of blobs.
+- **Fast, cheap backups** — backing up the DB doesn't drag every file along.
+- **Memory-friendly** — content is streamed from disk in chunks (gRPC streaming)
+  instead of loading whole BYTEA values into memory.
+- **Free deduplication** — identical content yields the same SHA-256 hash, so it
+  is physically stored once on disk regardless of how many users upload it.
+- **Scalable** — the storage backend can later be moved to object storage (S3)
+  without touching the schema.
+
+**Trade-off (acknowledged):** the disk↔DB link is not fully atomic — in theory a
+metadata write could succeed while the disk write fails. Metadata operations are
+wrapped in transactions, and for our use case this trade-off is acceptable. This
+is a conscious engineering choice, not an oversight.
+
+### CI/CD: GitHub Actions format on a Gitea host
+
+The pipeline in [.github/workflows/ci.yml](.github/workflows/ci.yml) is written in
+**GitHub Actions** format and covers build, `go vet`, tests (with `-race`),
+`golangci-lint` and Docker image builds for all services.
+
+The workflow exists for **both platforms** (identical logic):
+[.github/workflows/ci.yml](.github/workflows/ci.yml) for GitHub and
+[.gitea/workflows/ci.yml](.gitea/workflows/ci.yml) for Gitea (which looks for
+workflows under `.gitea/workflows/` by default).
+
+**`push: false` vs `push: true` — when and why to change it.**
+
+The Docker build step currently uses `push: false`: images are **built and
+validated** (so a broken Dockerfile fails CI) but **not uploaded** to a registry.
+
+- **Keep `push: false`** for CI-only validation, and on this Gitea host — pushing
+  needs **Gitea Actions runners + a registry** that only the **server
+  administrator** can enable, not the project team. So `push: true` would have
+  nothing to push to here.
+- **Switch to `push: true`** when you have a registry and want each build on
+  `main`/tags to be **automatically published** for deployment (true CD). On
+  GitHub this needs one extra step — `docker/login-action` with registry
+  credentials — then deployers/K8s can `pull` the image instead of building it
+  locally.
+
+In short: `false` = "just check it compiles", `true` = "publish it so it can be
+deployed". It is left at `false` because this repo runs on Gitea without
+team-controlled runners — a platform constraint, not an oversight.
+
+---
+
 ## License
 
 Internal project — no license assigned.
+
+---
+
+## Authors
+
+| Name | Handle |
+|------|--------|
+| Alibi Takhtanov | [@atakhtan](https://01.tomorrow-school.ai/git/atakhtan) |
+| Zhomart Utemissov | [@zutemiss](https://01.tomorrow-school.ai/git/zutemiss) |
+| Nurly Kamenov | [@nkamenov](https://01.tomorrow-school.ai/git/nkamenov) |
+| Maxat Shaimardinov | [@mshaimard](https://01.tomorrow-school.ai/git/mshaimard) |
