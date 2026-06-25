@@ -35,6 +35,10 @@ docker-compose up -d
 # 3. Wait ~15 seconds for all containers to become healthy
 # 4. Open https://localhost and accept the self-signed certificate
 # 5. Register, create an account, log in — you're in
+
+# ATTENTION, IF YOUR DOCKER HAS SOME ISSUES WITH VERSION THEN USE
+docker compose down --remove-orphans
+docker compose up -d --build
 ```
 
 **To stop:** `docker-compose down`
