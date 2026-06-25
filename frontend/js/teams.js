@@ -50,10 +50,6 @@ function openCreateTeamModal() {
   document.getElementById('team-modal').classList.add('open');
 }
 
-function closeTeamModal() {
-  document.getElementById('team-modal').classList.remove('open');
-}
-
 async function submitNewTeam() {
   const name = document.getElementById('new-team-name').value.trim();
   const desc = document.getElementById('new-team-desc').value.trim();

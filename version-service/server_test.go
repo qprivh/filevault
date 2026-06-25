@@ -13,10 +13,6 @@ import (
 	"github.com/DATA-DOG/go-sqlmock"
 )
 
-func newVersionTestServer(db *sql.DB) *versionServer {
-	return &versionServer{store: newVersionStore(db), audit: audit.NewClient()}
-}
-
 // newVersionTestServerWithAuthz также включает authz — тест должен мокать его запросы.
 func newVersionTestServerWithAuthz(db *sql.DB) *versionServer {
 	return &versionServer{store: newVersionStore(db), audit: audit.NewClient(), authz: authz.NewChecker(db)}

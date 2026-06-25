@@ -337,37 +337,6 @@ async function downloadFile(fileId, filename) {
   } catch(e) { showToast('Download failed', 'error'); }
 }
 
-// ── HISTORY ──
-async function showHistory(fileId, filename) {
-  currentFileId = fileId;
-  document.getElementById('modal-file-name').textContent = filename;
-  document.getElementById('history-list').innerHTML = '<div style="color:var(--muted);font-family:var(--mono);font-size:13px">Loading...</div>';
-  document.getElementById('history-modal').classList.add('open');
-  try {
-    const res = await apiFetch("/api/v1/files/" + fileId + '/history', {
-      headers: { 'Authorization': 'Bearer ' + getToken() }
-    });
-    const data = await res.json();
-    const versions = data.versions || [];
-    if (versions.length === 0) {
-      document.getElementById('history-list').innerHTML = '<div style="color:var(--muted);font-family:var(--mono);font-size:13px">No versions found</div>';
-      return;
-    }
-    document.getElementById('history-list').innerHTML = versions.map(v => `
-      <div class="version-item">
-        <div class="version-info">
-          <div class="version-num">Version ${v.version_num}</div>
-          <div class="version-date">${v.created_at || 'unknown date'}</div>
-          <div class="version-comment">${v.comment || 'no comment'}</div>
-        </div>
-        <button class="btn-revert" onclick="revertFile(${v.version_num})">Revert</button>
-      </div>
-    `).join('');
-  } catch(e) {
-    document.getElementById('history-list').innerHTML = '<div style="color:var(--danger)">Failed to load history</div>';
-  }
-}
-
 async function revertFile(versionNum) {
   showConfirmModal('Revert version', `Revert to version ${versionNum}?`, async () => {
     try {
