@@ -1,0 +1,10 @@
+# CI override for integration tests.
+# Keep only the gRPC service ports exposed on the host; tests do not need
+# direct Postgres, gateway, or nginx host bindings.
+services:
+  postgres:
+    ports: !reset []
+  gateway:
+    ports: !reset []
+  nginx:
+    ports: !reset []

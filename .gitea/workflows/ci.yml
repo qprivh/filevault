@@ -42,15 +42,49 @@ jobs:
       - name: Vet
         run: go vet ./...
 
-      - name: Test
-        run: go test ./... -count=1
+      - name: Unit tests
+        run: go test $(go list ./... | grep -v '/tests/integration$') -count=1
 
       - name: Race detection
-        run: go test ./... -race -count=1
+        run: go test $(go list ./... | grep -v '/tests/integration$') -race -count=1
         if: runner.os == 'linux'
 
       - name: Frontend syntax check
         run: node -c frontend/js/*.js
+
+  integration:
+    name: Integration Tests
+    runs-on: ubuntu-latest
+    needs: [test]
+    env:
+      JWT_SECRET: "ci-jwt-secret-for-filevault-tests-32chars"
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: ${{ env.GO_VERSION }}
+
+      - name: Download dependencies
+        run: go mod download
+
+      - name: Start dev stack
+        run: docker compose -f docker-compose.yml -f docker-compose.dev.yml -f docker-compose.ci.yml up -d --build
+
+      - name: Wait for gRPC services
+        shell: bash
+        run: |
+          for port in 50051 50052 50053 50054 50055 50056 50057; do
+            timeout 90 bash -c "until echo > /dev/tcp/127.0.0.1/${port}; do sleep 2; done"
+          done
+
+      - name: Run integration tests
+        run: go test ./tests/integration/... -count=1
+
+      - name: Stop dev stack
+        if: always()
+        run: docker compose -f docker-compose.yml -f docker-compose.dev.yml -f docker-compose.ci.yml down -v
 
   lint:
     name: Lint
@@ -72,7 +106,7 @@ jobs:
   docker:
     name: Docker Build
     runs-on: ubuntu-latest
-    needs: [test, lint]
+    needs: [test, integration, lint]
     if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/develop')
     strategy:
       matrix:

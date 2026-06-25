@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"log"
 	"os"
+	"strconv"
 	"time"
 
 	_ "github.com/lib/pq"
@@ -59,15 +60,63 @@ func Connect(cfg Config) (*sql.DB, error) {
 	return db, nil
 }
 
-// MustConnect is like Connect but calls log.Fatalf on failure.
-// Convenience for main() functions that cannot proceed without a database.
+// MustConnect is like Connect but retries during startup before calling
+// log.Fatalf. Containers can start while Docker DNS or Postgres is still
+// settling; a single failed ping should not crash the service immediately.
 func MustConnect(cfg Config) *sql.DB {
-	db, err := Connect(cfg)
+	db, err := connectWithRetry(cfg, Connect, connectAttempts(), connectRetryDelay())
 	if err != nil {
 		log.Fatalf("failed to connect to PostgreSQL: %v", err)
 	}
 	log.Println("connected to PostgreSQL")
 	return db
+}
+
+func connectWithRetry(cfg Config, connect func(Config) (*sql.DB, error), attempts int, delay time.Duration) (*sql.DB, error) {
+	if attempts < 1 {
+		attempts = 1
+	}
+
+	var lastErr error
+	for attempt := 1; attempt <= attempts; attempt++ {
+		db, err := connect(cfg)
+		if err == nil {
+			return db, nil
+		}
+		lastErr = err
+		if attempt < attempts {
+			log.Printf("failed to connect to PostgreSQL (attempt %d/%d): %v; retrying in %s",
+				attempt, attempts, err, delay)
+			time.Sleep(delay)
+		}
+	}
+	return nil, lastErr
+}
+
+func connectAttempts() int {
+	const fallback = 30
+	raw := os.Getenv("DB_CONNECT_ATTEMPTS")
+	if raw == "" {
+		return fallback
+	}
+	n, err := strconv.Atoi(raw)
+	if err != nil || n < 1 {
+		return fallback
+	}
+	return n
+}
+
+func connectRetryDelay() time.Duration {
+	const fallback = time.Second
+	raw := os.Getenv("DB_CONNECT_RETRY_DELAY")
+	if raw == "" {
+		return fallback
+	}
+	delay, err := time.ParseDuration(raw)
+	if err != nil || delay < 0 {
+		return fallback
+	}
+	return delay
 }
 
 // GetEnv reads an environment variable, returning the fallback if unset.

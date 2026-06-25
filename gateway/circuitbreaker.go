@@ -53,9 +53,9 @@ func isRetryable(err error) bool {
 }
 
 const (
-	cbClosed    = "closed"
-	cbOpen      = "open"
-	cbHalfOpen  = "half-open"
+	cbClosed   = "closed"
+	cbOpen     = "open"
+	cbHalfOpen = "half-open"
 
 	cbFailureThreshold = 20
 	cbCooldown         = 5 * time.Second
@@ -65,11 +65,11 @@ const (
 // after consecutiveFailures errors. After a cooldown period, it allows
 // exactly one probe request (half-open) via a token channel.
 type circuitBreaker struct {
-	mu                   sync.Mutex
-	failures             int
-	lastFailure          time.Time
-	consecutiveFailures  int
-	state                string
+	mu                  sync.Mutex
+	failures            int
+	lastFailure         time.Time
+	consecutiveFailures int
+	state               string
 
 	// halfOpenTok is a buffered channel (cap 1) that gates half-open probes.
 	// Only one goroutine can hold the token at a time.
@@ -77,10 +77,12 @@ type circuitBreaker struct {
 }
 
 func newCircuitBreaker() *circuitBreaker {
-	return &circuitBreaker{
-		state:      cbClosed,
+	cb := &circuitBreaker{
+		state:       cbClosed,
 		halfOpenTok: make(chan struct{}, 1),
 	}
+	cb.halfOpenTok <- struct{}{}
+	return cb
 }
 
 func (cb *circuitBreaker) call(ctx context.Context, method string, req, reply interface{},
