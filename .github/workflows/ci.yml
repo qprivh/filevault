@@ -93,7 +93,5 @@ jobs:
         with:
           context: .
           file: ${{ matrix.service }}/Dockerfile
-          # TODO: set push: true and configure docker/login-action
-          # with registry credentials for automatic image push.
           push: false
           tags: filevault/${{ matrix.service }}:${{ github.sha }}
