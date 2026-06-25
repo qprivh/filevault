@@ -417,10 +417,6 @@ func (s *fileServer) ListFileTeams(ctx context.Context, req *pb.ListFileTeamsReq
 	return &pb.ListFileTeamsResponse{Teams: teams}, nil
 }
 
-func (s *fileServer) db() *sql.DB {
-	return s.store.DB()
-}
-
 func itoa(n int) string {
 	return strconv.Itoa(n)
 }
